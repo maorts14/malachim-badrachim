@@ -7,10 +7,14 @@ import 'package:rxdart/rxdart.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 class MessageRepository {
-  MessageRepository({required RestApiService apiClient})
-      : _apiClient = apiClient;
+  MessageRepository(
+      {required RestApiService apiClient,
+      Future<List<Message>> Function()? loadMessages})
+      : _apiClient = apiClient,
+        _loadMessages = loadMessages ?? apiClient.getMessages;
 
   final RestApiService _apiClient;
+  final Future<List<Message>> Function() _loadMessages;
   final BehaviorSubject<List<Message>> _messageStream =
       BehaviorSubject.seeded(const []);
   Timer? _pollTimer;
@@ -19,12 +23,16 @@ class MessageRepository {
   WebSocketChannel? _socket;
   bool _refreshInFlight = false;
   bool _realtimeWanted = false;
+  int _sessionGeneration = 0;
 
   Stream<List<Message>> get messages$ => _messageStream.stream;
 
   Future<void> refreshMessages() async {
-    final messages = await _apiClient.getMessages();
-    _messageStream.add(messages);
+    final generation = _sessionGeneration;
+    final messages = await _loadMessages();
+    if (generation == _sessionGeneration && !_messageStream.isClosed) {
+      _messageStream.add(messages);
+    }
   }
 
   /// Keeps the queue current while the signed-in app is foregrounded.  The
@@ -37,6 +45,7 @@ class MessageRepository {
   }
 
   void stopPolling() {
+    _sessionGeneration++;
     _realtimeWanted = false;
     _pollTimer?.cancel();
     _pollTimer = null;
@@ -52,6 +61,7 @@ class MessageRepository {
 
   Future<void> _startRealtime() async {
     if (!_realtimeWanted || _socket != null) return;
+    final generation = _sessionGeneration;
     try {
       final token = _apiClient.accessToken;
       if (token == null || token.isEmpty) return;
@@ -66,19 +76,25 @@ class MessageRepository {
         protocols: const ['rescue-v1'],
       );
       await channel.ready;
-      if (!_realtimeWanted) {
+      if (!_realtimeWanted || generation != _sessionGeneration) {
         await channel.sink.close();
         return;
       }
       _socket = channel;
       _socketSubscription = channel.stream.listen(
-        _handleRealtimeEvent,
-        onError: (_, __) => _scheduleReconnect(),
-        onDone: _scheduleReconnect,
+        (event) {
+          if (generation == _sessionGeneration) _handleRealtimeEvent(event);
+        },
+        onError: (_, __) {
+          if (generation == _sessionGeneration) _scheduleReconnect();
+        },
+        onDone: () {
+          if (generation == _sessionGeneration) _scheduleReconnect();
+        },
         cancelOnError: true,
       );
     } catch (_) {
-      _scheduleReconnect();
+      if (generation == _sessionGeneration) _scheduleReconnect();
     }
   }
 

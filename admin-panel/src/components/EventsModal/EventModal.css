@@ -11,6 +11,8 @@
 
 .modal {
   width: 1100px;
+  max-width: 96vw;
+  max-height: 95vh;
   background: var(--bg);
   border-radius: 12px;
   overflow: hidden;
@@ -45,11 +47,14 @@
 .modal-body {
   display: flex;
   height: 500px;
+  min-height: 0;
+  overflow: auto;
 }
 
 /* MAP */
 .map-container {
   flex: 2;
+  min-height: 250px;
   border-left: 1px solid var(--border);
 }
 
@@ -138,4 +143,16 @@ textarea {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+
+@media (max-width: 700px) {
+  .modal-body {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .map-container {
+    flex: none;
+    height: 250px;
+  }
 }

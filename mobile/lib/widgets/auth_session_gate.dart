@@ -7,6 +7,7 @@ class AuthSessionGate extends StatelessWidget {
     required this.authenticatedChild,
     required this.unauthenticatedChild,
     required this.loadingChild,
+    required this.errorChild,
     super.key,
   });
 
@@ -15,6 +16,7 @@ class AuthSessionGate extends StatelessWidget {
   final Widget authenticatedChild;
   final Widget unauthenticatedChild;
   final Widget loadingChild;
+  final Widget errorChild;
 
   @override
   Widget build(BuildContext context) {
@@ -24,6 +26,7 @@ class AuthSessionGate extends StatelessWidget {
         if (snapshot.connectionState != ConnectionState.done) {
           return loadingChild;
         }
+        if (snapshot.hasError) return errorChild;
         return isAuthenticated() ? authenticatedChild : unauthenticatedChild;
       },
     );

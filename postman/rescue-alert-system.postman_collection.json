@@ -571,21 +571,21 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"role\": \"rescuer\",\n  \"latitude\": 40.7128,\n  \"longitude\": -74.006\n}"
+              "raw": "{\n  \"display_name\": \"Dana\",\n  \"phone\": \"+972501234567\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/user/update_profile/",
               "host": ["{{base_url}}"],
               "path": ["api", "user", "update_profile", ""]
             },
-            "description": "Update the authenticated user's own profile. Acts as a partial update internally — omitted fields are unchanged."
+            "description": "Update display_name or phone without a revision. For availability, first GET /api/user/profile/, then send is_available and its integer availability_revision together. Success increments the revision; a stale revision returns 409 with the current profile. Missing or invalid availability_revision returns 400. General manager profile edits cannot change availability."
           },
           "response": [
             {
               "name": "200 OK",
               "status": "OK",
               "code": 200,
-              "body": "{\n  \"id\": 1,\n  \"username\": \"<firebase_uid>\",\n  \"email\": \"jdoe@example.com\",\n  \"role\": \"rescuer\",\n  \"latitude\": 40.7128,\n  \"longitude\": -74.006\n}"
+              "body": "{\n  \"id\": 1,\n  \"username\": \"jdoe@example.com\",\n  \"email\": \"jdoe@example.com\",\n  \"display_name\": \"Dana\",\n  \"phone\": \"+972501234567\",\n  \"role\": \"user\",\n  \"is_available\": null,\n  \"availability_revision\": 0,\n  \"latitude\": null,\n  \"longitude\": null\n}"
             },
             {
               "name": "400 Bad Request",
@@ -688,7 +688,7 @@
             ],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"role\": \"admin\"\n}"
+              "raw": "{\n  \"role\": \"emergency_dispatcher\"\n}"
             },
             "url": {
               "raw": "{{base_url}}/api/user/{{user_id}}/",
@@ -699,21 +699,23 @@
           }
         },
         {
-          "name": "Delete User Profile",
+          "name": "Deactivate User Account",
           "request": {
-            "method": "DELETE",
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": { "mode": "raw", "raw": "{\n  \"is_active\": false\n}" },
             "url": {
-              "raw": "{{base_url}}/api/user/{{user_id}}/",
+              "raw": "{{base_url}}/api/user/{{user_id}}/account-status/",
               "host": ["{{base_url}}"],
-              "path": ["api", "user", "{{user_id}}", ""]
+              "path": ["api", "user", "{{user_id}}", "account-status", ""]
             },
-            "description": "Permanently delete a user profile and its associated Django user."
+            "description": "Manager-only. Deactivate the account and revoke existing sessions while preserving incident history. Set is_active to true to reactivate it. A manager cannot change their own or a superuser account here."
           },
           "response": [
             {
-              "name": "204 No Content",
-              "status": "No Content",
-              "code": 204,
+              "name": "200 OK",
+              "status": "OK",
+              "code": 200,
               "body": ""
             }
           ]

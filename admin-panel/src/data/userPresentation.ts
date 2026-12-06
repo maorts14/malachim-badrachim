@@ -11,11 +11,11 @@ export function toDashboardUser(user: ApiUser): User {
   return {
     id: user.id,
     name: user.display_name || user.username,
-    lastUpdate: '—',
-    status: roleLabel[user.role],
+    lastUpdate: user.location_updated_at ?? '',
+    status: user.is_active === false ? 'מושבת' : user.is_available === null ? 'זמינות לא ידועה' : user.is_available ? 'זמין' : 'לא זמין',
     event: null,
-    info: user.phone || user.email,
-    dotColor: user.latitude === null || user.longitude === null ? 'grey' : '#22c55e',
+    info: [roleLabel[user.role], user.phone || user.email].filter(Boolean).join(' · '),
+    dotColor: user.is_active !== false && user.is_available === true ? '#22c55e' : 'grey',
     dotType: 'single',
     unread: 0,
   };

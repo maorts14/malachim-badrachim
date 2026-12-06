@@ -13,24 +13,29 @@ const AlertModal: FC<Props> = ({ open, onClose }) => {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState<string | null>(null);
     const [selectedAlert, setSelectedAlert] = useState<ApiAlert | null>(null);
+    const [reload, setReload] = useState(0);
 
     useEffect(() => {
         if (!open) return;
+        let active = true;
 
         const loadAlerts = async () => {
             setLoading(true);
             setError(null);
+            setSelectedAlert(null);
             try {
-                setAlerts(await rescueApi.listAlerts());
+                const latest = await rescueApi.listAlerts();
+                if (active) setAlerts(latest);
             } catch (fetchError) {
-                setError(fetchError instanceof Error ? fetchError.message : 'טעינת ההתראות נכשלה.');
+                if (active) setError(fetchError instanceof Error ? fetchError.message : 'טעינת ההתראות נכשלה.');
             } finally {
-                setLoading(false);
+                if (active) setLoading(false);
             }
         };
 
         loadAlerts();
-    }, [open]);
+        return () => { active = false; };
+    }, [open, reload]);
 
     const getIconForPriority = (priority: ApiAlert['priority']) => {
         switch (priority) {
@@ -67,7 +72,10 @@ const AlertModal: FC<Props> = ({ open, onClose }) => {
                 <div className="alert-modal-body">
                     {loading && <div className="loading">טוען...</div>}
 
-                    {error && <div className="error-message">שגיאה: {error}</div>}
+                    {error && <div className="error-message" role="alert">
+                        <div>שגיאה: {error}</div>
+                        <button type="button" onClick={() => setReload(value => value + 1)}>נסה שוב</button>
+                    </div>}
 
                     {!loading && !error && alerts.length === 0 && (
                         <div className="no-alerts">אין התראות</div>
@@ -76,7 +84,8 @@ const AlertModal: FC<Props> = ({ open, onClose }) => {
                     {!loading && !error && alerts.length > 0 && !selectedAlert && (
                         <div className="alerts-list">
                             {alerts.map((alert) => (
-                                <div
+                                <button
+                                    type="button"
                                     key={alert.id}
                                     className={`alert-item ${alert.priority.toLowerCase()}`}
                                     onClick={() => setSelectedAlert(alert)}
@@ -94,12 +103,12 @@ const AlertModal: FC<Props> = ({ open, onClose }) => {
                                         </span>
                                     </div>
                                     <span className={`severity-badge ${alert.priority.toLowerCase()}`}>{alert.priority}</span>
-                                </div>
+                                </button>
                             ))}
                         </div>
                     )}
 
-                    {selectedAlert && (
+                    {!loading && !error && selectedAlert && (
                         <div className="alert-detail">
                             <button
                                 type="button"

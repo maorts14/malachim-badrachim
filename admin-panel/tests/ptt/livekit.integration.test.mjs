@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
-import { AccessToken } from 'livekit-server-sdk';
+import { AccessToken, RoomServiceClient } from 'livekit-server-sdk';
 import {
   AudioFrame,
   AudioSource,
@@ -18,6 +18,9 @@ import {
 const livekitUrl = process.env.LIVEKIT_URL ?? 'ws://127.0.0.1:7880';
 const apiKey = process.env.LIVEKIT_API_KEY ?? 'devkey';
 const apiSecret = process.env.LIVEKIT_API_SECRET ?? 'secret';
+const livekitApiUrl = new URL(process.env.LIVEKIT_API_URL ?? livekitUrl);
+if (livekitApiUrl.protocol === 'ws:') livekitApiUrl.protocol = 'http:';
+if (livekitApiUrl.protocol === 'wss:') livekitApiUrl.protocol = 'https:';
 
 async function createToken(room, identity) {
   const token = new AccessToken(apiKey, apiSecret, { identity, ttl: '5m' });
@@ -44,10 +47,14 @@ test('PTT publishes synthetic microphone audio to another room participant', { t
   const roomName = `ptt-test-${randomUUID()}`;
   const publisher = new Room();
   const subscriber = new Room();
+  const roomService = new RoomServiceClient(livekitApiUrl.toString(), apiKey, apiSecret);
+  let created = false;
   let track;
   let reader;
 
   try {
+    await roomService.createRoom({ name: roomName });
+    created = true;
     const subscribedTrack = new Promise((resolve) => {
       subscriber.on(RoomEvent.TrackSubscribed, (remoteTrack) => resolve(remoteTrack));
     });
@@ -94,6 +101,10 @@ test('PTT publishes synthetic microphone audio to another room participant', { t
     await reader?.cancel();
     await track?.close();
     await Promise.allSettled([publisher.disconnect(), subscriber.disconnect()]);
-    await dispose();
+    try {
+      if (created) await roomService.deleteRoom(roomName);
+    } finally {
+      await dispose();
+    }
   }
 });

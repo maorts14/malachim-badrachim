@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart' as geo;
 import 'package:go_router/go_router.dart';
 import 'package:rescue_app/domain/routing/app_route_paths.dart';
 import 'package:rescue_app/domain/services/api/rest_api_service.dart';
@@ -8,27 +9,58 @@ import 'package:rescue_app/models/alert_message.dart';
 import 'package:rescue_app/widgets/event_list.dart';
 
 typedef AlertsLoader = Future<List<AlertMessage>> Function();
+typedef CurrentLocationLoader = Future<geo.Position?> Function();
 
 class EventTabScreen extends StatefulWidget {
-  const EventTabScreen({this.loadAlerts, super.key});
+  const EventTabScreen({this.loadAlerts, this.loadCurrentPosition, super.key});
 
   final AlertsLoader? loadAlerts;
+  final CurrentLocationLoader? loadCurrentPosition;
 
   @override
   State<EventTabScreen> createState() => _EventTabScreenState();
 }
 
-class _EventTabScreenState extends State<EventTabScreen> {
+class _EventTabScreenState extends State<EventTabScreen>
+    with WidgetsBindingObserver {
   final openEvents = <AlertMessage>[];
   final closedEvents = <AlertMessage>[];
   bool _loading = true;
   bool _refreshInFlight = false;
+  bool _refreshPending = false;
+  bool _hasLoaded = false;
+  bool _foreground = true;
+  Timer? _refreshTimer;
   String? _loadError;
+  geo.Position? _currentPosition;
 
   @override
   void initState() {
-    getAlerts();
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _foreground = WidgetsBinding.instance.lifecycleState == null ||
+        WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+    unawaited(getAlerts());
+    unawaited(_loadCurrentPosition());
+    _refreshTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (_foreground) unawaited(getAlerts());
+    });
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) {
+      unawaited(getAlerts());
+      unawaited(_loadCurrentPosition());
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _refreshTimer?.cancel();
+    super.dispose();
   }
 
   @override
@@ -36,49 +68,59 @@ class _EventTabScreenState extends State<EventTabScreen> {
     final events = [...openEvents, ...closedEvents];
     return Directionality(
       textDirection: TextDirection.rtl,
-      child: _loading && events.isEmpty
+      child: _loading && !_hasLoaded && _loadError == null
           ? const _EventsLoadingState()
-          : _loadError != null && events.isEmpty
+          : _loadError != null && !_hasLoaded
               ? _EventsLoadFailure(onRetry: getAlerts)
-              : Stack(
-                  children: [
-                    RefreshIndicator(
-                      edgeOffset: 18,
-                      displacement: 56,
-                      triggerMode: RefreshIndicatorTriggerMode.onEdge,
-                      onRefresh: getAlerts,
-                      child: EventsList(
-                        events: events,
-                        onSelected: _openEvent,
+              : Column(children: [
+                  if (_loadError != null)
+                    TextButton(
+                        onPressed: getAlerts,
+                        child: const Text(
+                            'רשימת האירועים אינה מעודכנת. נסו שוב.')),
+                  Expanded(
+                      child: Stack(
+                    children: [
+                      RefreshIndicator(
+                        edgeOffset: 18,
+                        displacement: 56,
+                        triggerMode: RefreshIndicatorTriggerMode.onEdge,
+                        onRefresh: getAlerts,
+                        child: EventsList(
+                          events: events,
+                          onSelected: _openEvent,
+                          currentPosition: _currentPosition,
+                        ),
                       ),
-                    ),
-                    if (_loading)
-                      const Positioned(
-                        top: 0,
-                        right: 0,
-                        left: 0,
-                        child: LinearProgressIndicator(minHeight: 2),
-                      ),
-                  ],
-                ),
+                      if (_loading)
+                        const Positioned(
+                          top: 0,
+                          right: 0,
+                          left: 0,
+                          child: LinearProgressIndicator(minHeight: 2),
+                        ),
+                    ],
+                  )),
+                ]),
     );
   }
 
   Future<void> _openEvent(AlertMessage event) async {
-    final changed =
-        await context.push<bool>(AppRoutePaths.eventDetails(event.id));
-    if (changed == true && mounted) await getAlerts();
+    await context.push<bool>(AppRoutePaths.eventDetails(event.id));
+    if (mounted) await getAlerts();
   }
 
   Future<void> getAlerts() async {
-    // A gentle overscroll can emit more than one refresh notification. Keep
-    // the list responsive and make each pull map to a single network request.
-    if (_refreshInFlight) return;
+    // Coalesce overlapping refresh requests into one follow-up.
+    if (_refreshInFlight) {
+      _refreshPending = true;
+      return;
+    }
     _refreshInFlight = true;
+    _refreshPending = false;
     if (mounted) {
       setState(() {
         _loading = true;
-        _loadError = null;
       });
     }
     try {
@@ -95,19 +137,32 @@ class _EventTabScreenState extends State<EventTabScreen> {
           ..clear()
           ..addAll(alertsResult.where((alert) =>
               alert.status == 'RESOLVED' || alert.status == 'CANCELLED'));
+        _hasLoaded = true;
         _loadError = null;
       });
     } catch (_) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-              content: Text('לא ניתן לטעון את האירועים כרגע. נסו שוב.')),
-        );
         setState(() => _loadError = 'לא ניתן לטעון את האירועים כרגע.');
       }
     } finally {
       if (mounted) setState(() => _loading = false);
       _refreshInFlight = false;
+      if (_refreshPending && mounted && _foreground) {
+        _refreshPending = false;
+        unawaited(getAlerts());
+      }
+    }
+  }
+
+  Future<void> _loadCurrentPosition() async {
+    try {
+      final position = await (widget.loadCurrentPosition?.call() ??
+          geo.Geolocator.getLastKnownPosition());
+      if (mounted && position != null) {
+        setState(() => _currentPosition = position);
+      }
+    } catch (_) {
+      // The event list remains usable when device location is unavailable.
     }
   }
 }

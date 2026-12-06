@@ -10,3 +10,39 @@
   z-index: 0;
 }
 
+.geography-content {
+  width: 100%;
+  min-width: 0;
+}
+
+.map-marker-popup {
+  min-width: 190px;
+  font-family: inherit;
+}
+
+.map-marker-popup strong {
+  display: block;
+  margin-bottom: 8px;
+  color: var(--text, #17213a);
+}
+
+.map-marker-popup dl {
+  margin: 0;
+}
+
+.map-marker-popup dl div {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.map-marker-popup dt {
+  color: var(--muted, #68708a);
+}
+
+.map-marker-popup dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+

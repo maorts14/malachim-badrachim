@@ -20,6 +20,7 @@ export default function GroupChat({ alert }: GroupChatProps) {
   const [sendError, setSendError] = useState('');
   const [sending, setSending] = useState(false);
   const bottomRef = useRef<HTMLDivElement>(null);
+  const attemptId = useRef<string | null>(null);
   const appendMessage = useCallback((message: ApiMessage) => {
     update((current) => current?.some((item) => item.id === message.id) ? current : [...(current ?? []), message]);
   }, [update]);
@@ -43,14 +44,19 @@ export default function GroupChat({ alert }: GroupChatProps) {
   }, [alert.id, appendMessage, refresh]);
   useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
   const sendMessage = async () => {
-    const text = input.trim();
+    const draft = input;
+    const text = draft.trim();
     if (!text || sending) return;
+    const messageId = attemptId.current ??= crypto.randomUUID();
     setSending(true);
     setSendError('');
     try {
-      const message = await rescueApi.createAlertMessage(alert.id, text);
+      const message = await rescueApi.createAlertMessage(alert.id, text, messageId);
       appendMessage(message);
-      setInput('');
+      if (attemptId.current === messageId) {
+        setInput((current) => current === draft ? '' : current);
+        attemptId.current = null;
+      }
     } catch (reason) {
       setSendError(reason instanceof Error ? reason.message : 'שליחת ההודעה נכשלה.');
     }
@@ -62,6 +68,6 @@ export default function GroupChat({ alert }: GroupChatProps) {
   return <section className="gc-root" aria-label={`שיח אירוע ${alert.title}`}>
     <header className="gc-header"><div className="gc-header__left"><div className="gc-header__group-avatar"><Users size={22} /></div><div><div className="gc-header__name">{alert.title}</div><div className="gc-header__sub">{alert.assignments.length ? `צוות מוקצה: ${alert.assignments.map((item) => item.username).join(', ')}` : 'טרם הוקצה צוות'}</div></div></div><button type="button" onClick={() => void refresh()} disabled={loading || refreshing} aria-label="רענון הודעות"><RefreshCw size={17} /></button></header>
     <main className="gc-body"><div className="gc-date-divider"><span className="gc-date-pill">עדכוני אירוע</span></div><ResourceState error={error} loading={loading} refreshing={refreshing} empty={messages.length === 0} onRetry={() => void refresh()} loadingLabel="טוען הודעות…" emptyLabel="עדיין אין הודעות לאירוע זה." />{sendError && <p className="gc-error" role="alert">{sendError}</p>}{messages.map((message) => <div className="gc-msg-row gc-msg-row--right" key={message.id}><div className="gc-bubble gc-bubble--right"><div className="gc-sender-name">{message.sender.username}</div><div className="gc-msg-text">{message.text || message.title}</div><div className="gc-time-line"><span className="gc-time-text">{displayTime(message.timestamp)}</span></div></div></div>)}<div ref={bottomRef} /></main>
-    <footer className="gc-input-bar"><input className="gc-input" placeholder="כתבו עדכון לצוות…" value={input} onChange={(event) => setInput(event.target.value)} onKeyDown={handleKeyDown} aria-label="תוכן ההודעה" /><button className="gc-send-btn" onClick={() => void sendMessage()} disabled={!input.trim() || sending} aria-label="שליחת הודעה"><Send size={18} color="white" /></button></footer>
+    <footer className="gc-input-bar"><input className="gc-input" placeholder="כתבו עדכון לצוות…" value={input} onChange={(event) => { attemptId.current = null; setInput(event.target.value); }} onKeyDown={handleKeyDown} aria-label="תוכן ההודעה" /><button className="gc-send-btn" onClick={() => void sendMessage()} disabled={!input.trim() || sending} aria-label="שליחת הודעה"><Send size={18} color="white" /></button></footer>
   </section>;
 }

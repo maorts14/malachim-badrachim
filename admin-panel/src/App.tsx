@@ -49,7 +49,7 @@ function ProtectedLayout({
   return (
     <>
       <Layout setWindowOpen={setWindowOpen} />
-      <EventsModal open={windowOpen} onClose={() => setWindowOpen(false)} />
+      {windowOpen && <EventsModal open onClose={() => setWindowOpen(false)} />}
     </>
   );
 }

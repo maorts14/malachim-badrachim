@@ -2,6 +2,7 @@ from django.db import models
 from django.contrib.auth.models import User
 from django.contrib.gis.db import models as gis_models
 from django.contrib.gis.geos import Point
+import uuid
 
 
 class UserProfile(models.Model):
@@ -15,15 +16,32 @@ class UserProfile(models.Model):
     phone = models.CharField(max_length=32, blank=True)
     latitude = models.FloatField(null=True, blank=True)
     longitude = models.FloatField(null=True, blank=True)
+    location_updated_at = models.DateTimeField(null=True, blank=True)
+    is_available = models.BooleanField(null=True, blank=True, default=None)
+    availability_revision = models.PositiveBigIntegerField(default=0)
     role = models.CharField(max_length=50, choices=Role.choices, default=Role.USER)
 
     def __str__(self):
         return f"{self.user.username} - {self.role}"
 
 
+class MobileSession(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='mobile_sessions')
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField(db_index=True)
+    revoked_at = models.DateTimeField(null=True, blank=True)
+
+
 class Group(models.Model):
     name = models.CharField(max_length=100, unique=True)
     members = models.ManyToManyField(User, related_name='user_groups')
+    voice_room_revision = models.PositiveBigIntegerField(default=0)
+
+    @property
+    def voice_room_name(self):
+        base = f'group-{self.pk}'
+        return base if self.voice_room_revision == 0 else f'{base}-v{self.voice_room_revision}'
 
     def __str__(self):
         return self.name
@@ -31,6 +49,7 @@ class Group(models.Model):
 
 class Message(models.Model):
     sender = models.ForeignKey(User, on_delete=models.CASCADE)
+    client_message_id = models.UUIDField(null=True, blank=True)
     alert = models.ForeignKey(
         'Alert',
         on_delete=models.CASCADE,
@@ -51,6 +70,9 @@ class Message(models.Model):
     longitude = models.FloatField(null=True, blank=True)
     timestamp = models.DateTimeField(auto_now_add=True)
 
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['sender', 'client_message_id'], name='unique_sender_client_message')]
+
     def __str__(self):
         return f"{self.title} by {self.sender.username}"
 
@@ -70,8 +92,9 @@ class DeviceRegistration(models.Model):
         OTHER = 'other', 'Other'
 
     user_uid = models.CharField(max_length=128)
+    mobile_session = models.ForeignKey(MobileSession, null=True, blank=True, on_delete=models.CASCADE, related_name='devices')
     device_id = models.CharField(max_length=256)
-    push_token = models.TextField()
+    push_token = models.TextField(unique=True)
     platform = models.CharField(max_length=10, choices=Platform.choices, default=Platform.OTHER)
     device_model = models.CharField(max_length=128, blank=True)
     last_seen = models.DateTimeField(auto_now=True)
@@ -128,6 +151,26 @@ class Alert(models.Model):
 
     def __str__(self):
         return f"{self.title} ({self.status})"
+
+
+class AlertCreationRequest(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    key = models.UUIDField()
+    payload_hash = models.CharField(max_length=64)
+    alert = models.ForeignKey(Alert, null=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'key'], name='unique_alert_creation_request')]
+
+
+class AlertDispatchRequest(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    key = models.UUIDField()
+    payload_hash = models.CharField(max_length=64)
+    alert = models.ForeignKey(Alert, null=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'key'], name='unique_alert_dispatch_request')]
 
 
 class AlertAssignment(models.Model):

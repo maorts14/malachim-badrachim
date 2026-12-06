@@ -1,11 +1,18 @@
 import 'package:flutter/material.dart';
+import 'package:geolocator/geolocator.dart' as geo;
 import 'package:rescue_app/models/alert_message.dart';
 
 class EventsList extends StatefulWidget {
-  const EventsList({required this.events, required this.onSelected, super.key});
+  const EventsList({
+    required this.events,
+    required this.onSelected,
+    this.currentPosition,
+    super.key,
+  });
 
   final List<AlertMessage> events;
   final ValueChanged<AlertMessage> onSelected;
+  final geo.Position? currentPosition;
 
   @override
   State<EventsList> createState() => _EventsListState();
@@ -52,7 +59,9 @@ class _EventsListState extends State<EventsList> {
           case _EventFilter.urgent:
             return event.priority == 'CRITICAL' || event.priority == 'HIGH';
           case _EventFilter.unassigned:
-            return event.status == 'OPEN';
+            return event.myAssignmentStatus == 'PENDING' &&
+                event.status != 'RESOLVED' &&
+                event.status != 'CANCELLED';
           case _EventFilter.inProgress:
             return event.status == 'DISPATCHED' ||
                 event.status == 'ACCEPTED' ||
@@ -67,8 +76,11 @@ class _EventsListState extends State<EventsList> {
   @override
   Widget build(BuildContext context) {
     final urgent = widget.events
-        .where(
-            (event) => event.priority == 'CRITICAL' && event.status == 'OPEN')
+        .where((event) =>
+            event.priority == 'CRITICAL' &&
+            event.myAssignmentStatus == 'PENDING' &&
+            event.status != 'RESOLVED' &&
+            event.status != 'CANCELLED')
         .firstOrNull;
     final events = _visibleEvents;
     return ScrollConfiguration(
@@ -122,7 +134,11 @@ class _EventsListState extends State<EventsList> {
               const _EmptyEvents()
             else
               for (final event in events) ...[
-                _EventRow(event: event, onTap: () => widget.onSelected(event)),
+                _EventRow(
+                  event: event,
+                  currentPosition: widget.currentPosition,
+                  onTap: () => widget.onSelected(event),
+                ),
                 const SizedBox(height: 12),
               ],
           ],
@@ -149,7 +165,7 @@ class _EventListScrollBehavior extends MaterialScrollBehavior {
 enum _EventFilter {
   all('הכל'),
   urgent('דחוף'),
-  unassigned('לא שובץ'),
+  unassigned('ממתין'),
   inProgress('בטיפול'),
   resolved('טופל');
 
@@ -237,7 +253,7 @@ class _UrgentBanner extends StatelessWidget {
                   child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                    const Text('אירוע דחוף ממתין לשיבוץ',
+                    const Text('אירוע דחוף ממתין לתגובתך',
                         style: TextStyle(
                             color: Color(0xD9FFFFFF),
                             fontSize: 13,
@@ -259,13 +275,26 @@ class _UrgentBanner extends StatelessWidget {
 }
 
 class _EventRow extends StatelessWidget {
-  const _EventRow({required this.event, required this.onTap});
+  const _EventRow({
+    required this.event,
+    required this.currentPosition,
+    required this.onTap,
+  });
   final AlertMessage event;
+  final geo.Position? currentPosition;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final accent = _accentColor(event);
+    final statusColor = _eventColor(event);
+    final distanceMeters = currentPosition == null
+        ? null
+        : geo.Geolocator.distanceBetween(
+            currentPosition!.latitude,
+            currentPosition!.longitude,
+            event.latitude,
+            event.longitude,
+          );
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(16),
@@ -281,18 +310,19 @@ class _EventRow extends StatelessWidget {
                 width: 5,
                 height: 54,
                 decoration: BoxDecoration(
-                    color: accent, borderRadius: BorderRadius.circular(5))),
+                    color: statusColor,
+                    borderRadius: BorderRadius.circular(5))),
             const SizedBox(width: 12),
             Expanded(
                 child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                   Row(children: [
-                    _Chip(text: _priorityLabel(event.priority), color: accent),
-                    const SizedBox(width: 6),
                     _Chip(
-                        text: _statusLabel(event.status),
-                        color: _statusColor(event.status)),
+                        text: _priorityLabel(event.priority),
+                        color: _priorityColor(event.priority)),
+                    const SizedBox(width: 6),
+                    _Chip(text: _statusLabel(event.status), color: statusColor),
                     const Spacer(),
                     Text('#${event.id}',
                         style: const TextStyle(
@@ -318,6 +348,17 @@ class _EventRow extends StatelessWidget {
                             style: const TextStyle(
                                 color: Color(0xFF5A677D), fontSize: 13)))
                   ]),
+                  if (distanceMeters != null) ...[
+                    const SizedBox(height: 5),
+                    Row(children: [
+                      const Icon(Icons.route_outlined,
+                          size: 15, color: Color(0xFF8A94A6)),
+                      const SizedBox(width: 4),
+                      Text('מרחק ממך: ${_distanceLabel(distanceMeters)}',
+                          style: const TextStyle(
+                              color: Color(0xFF5A677D), fontSize: 13)),
+                    ]),
+                  ],
                   const SizedBox(height: 5),
                   Row(children: [
                     const Icon(Icons.schedule_outlined,
@@ -327,9 +368,9 @@ class _EventRow extends StatelessWidget {
                         style: const TextStyle(
                             color: Color(0xFF5A677D), fontSize: 13)),
                     const Spacer(),
-                    Text(_assignmentLabel(event.status),
+                    Text(_assignmentLabel(event),
                         style: TextStyle(
-                            color: accent,
+                            color: statusColor,
                             fontSize: 13,
                             fontWeight: FontWeight.w600))
                   ]),
@@ -344,16 +385,18 @@ class _EventRow extends StatelessWidget {
     );
   }
 
-  static Color _accentColor(AlertMessage event) => event.priority == 'CRITICAL'
+  static Color _eventColor(AlertMessage event) {
+    if (event.myAssignmentStatus == 'ARRIVED') return const Color(0xFF128A5E);
+    if (event.myAssignmentStatus == 'ACCEPTED') return const Color(0xFFF4C542);
+    if (event.isAnotherVolunteerResponding) return const Color(0xFF84CC16);
+    return const Color(0xFFD43A2F);
+  }
+
+  static Color _priorityColor(String priority) => priority == 'CRITICAL'
       ? const Color(0xFFD43A2F)
-      : event.status == 'RESOLVED'
-          ? const Color(0xFF128A5E)
-          : const Color(0xFFE07A1F);
-  static Color _statusColor(String status) => status == 'RESOLVED'
-      ? const Color(0xFF128A5E)
-      : status == 'OPEN'
-          ? const Color(0xFFD43A2F)
-          : const Color(0xFFE07A1F);
+      : priority == 'HIGH'
+          ? const Color(0xFFE07A1F)
+          : const Color(0xFF64748B);
   static String _priorityLabel(String priority) => switch (priority) {
         'CRITICAL' => 'דחוף',
         'HIGH' => 'גבוה',
@@ -369,13 +412,20 @@ class _EventRow extends StatelessWidget {
         'CANCELLED' => 'בוטל',
         _ => status
       };
-  static String _assignmentLabel(String status) => switch (status) {
-        'OPEN' => 'לא שובץ',
-        'DISPATCHED' => 'ממתין למענה',
-        'ACCEPTED' || 'IN_PROGRESS' => 'שובץ',
-        'RESOLVED' => 'הושלם',
-        _ => ''
+  static String _assignmentLabel(AlertMessage event) => switch (event.status) {
+        'RESOLVED' || 'CANCELLED' => 'הסתיים',
+        _ => switch (event.myAssignmentStatus) {
+            'ACCEPTED' => 'אישרת הגעה',
+            'ARRIVED' => 'דיווחת הגעה',
+            'DECLINED' => 'דחית',
+            _ when event.isAnotherVolunteerResponding => 'מתנדב/ת אחר/ת מטפל/ת',
+            'PENDING' => 'ממתין למענה',
+            _ => _statusLabel(event.status),
+          },
       };
+  static String _distanceLabel(double meters) => meters < 1000
+      ? '${meters.round()} מ׳'
+      : '${(meters / 1000).toStringAsFixed(1)} ק״מ';
   static String _displayTime(DateTime time) =>
       '${time.hour.toString().padLeft(2, '0')}:${time.minute.toString().padLeft(2, '0')}';
 }

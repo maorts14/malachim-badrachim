@@ -1,0 +1,5 @@
+{
+  "ENV": "production",
+  "API_BASE_URL": "https://replace-with-production-host.example",
+  "MAPBOX_ACCESS_TOKEN": "replace-with-a-production-mapbox-public-token"
+}

@@ -1,5 +1,6 @@
-import type { FC } from "react";
+import { type FC, useState } from "react";
 import { X } from "lucide-react";
+import { setTheme, useTheme, type ThemeChoice } from "../Theme/useTheme";
 import "./SettingsModal.css";
 
 type Props = {
@@ -8,7 +9,14 @@ type Props = {
 };
 
 const SettingsModal: FC<Props> = ({ open, onClose }) => {
+  const theme = useTheme();
   if (!open) return null;
+
+  return <SettingsContent initialTheme={theme} onClose={onClose} />;
+};
+
+const SettingsContent: FC<{ initialTheme: ThemeChoice; onClose: () => void }> = ({ initialTheme, onClose }) => {
+  const [theme, setSelectedTheme] = useState(initialTheme);
 
   return (
     <div className="settings-modal-overlay" onClick={onClose}>
@@ -28,51 +36,24 @@ const SettingsModal: FC<Props> = ({ open, onClose }) => {
 
         {/* BODY */}
         <div className="settings-modal-body">
-          {/* Theme Setting */}
           <div className="settings-item">
-            <label className="settings-label">עיצוב</label>
-            <select className="settings-input">
-              <option value="auto">אוטומטי</option>
+            <label className="settings-label" htmlFor="dashboard-theme">עיצוב</label>
+            <select id="dashboard-theme" className="settings-input" value={theme} onChange={(event) => setSelectedTheme(event.target.value as ThemeChoice)}>
               <option value="light">בהיר</option>
-              <option value="dark">אפל</option>
+              <option value="dark">כהה</option>
             </select>
           </div>
 
-          {/* Language Setting */}
           <div className="settings-item">
-            <label className="settings-label">שפה</label>
-            <select className="settings-input">
-              <option value="he">עברית</option>
-              <option value="en" disabled>
-                אנגלית
-              </option>
-            </select>
+            <span className="settings-label">שפה</span>
+            <span>עברית</span>
           </div>
-
-          {/* Notifications Setting */}
-          <div className="settings-item">
-            <label className="settings-label">הודעות</label>
-            <input
-              type="checkbox"
-              className="settings-checkbox"
-              defaultChecked={true}
-            />
-          </div>
-
-          {/* Sound Setting */}
-          <div className="settings-item">
-            <label className="settings-label">סאונד</label>
-            <input
-              type="checkbox"
-              className="settings-checkbox"
-              defaultChecked={true}
-            />
-          </div>
+          <p dir="rtl">שינוי שפה והגדרות התראות וצליל אינם זמינים כרגע.</p>
         </div>
 
         {/* FOOTER */}
         <div className="settings-modal-footer">
-          <button type="button" className="btn-primary" onClick={onClose}>
+          <button type="button" className="btn-primary" onClick={() => { setTheme(theme); onClose(); }}>
             שמור
           </button>
           <button type="button" className="btn-secondary" onClick={onClose}>

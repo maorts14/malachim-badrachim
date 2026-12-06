@@ -24,11 +24,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
+    const onExpired = () => setUser(null);
+    window.addEventListener('rescue-session-expired', onExpired);
     void rescueApi.getSession()
       .then((data) => { if (!cancelled) setUser(data.authenticated ? data.user : null); })
       .catch(() => { if (!cancelled) setUser(null); })
       .finally(() => { if (!cancelled) setLoading(false); });
-    return () => { cancelled = true; };
+    return () => {
+      cancelled = true;
+      window.removeEventListener('rescue-session-expired', onExpired);
+    };
   }, []);
 
   const login = async (identifier: string, password: string) => {

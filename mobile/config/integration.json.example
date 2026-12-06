@@ -1,0 +1,5 @@
+{
+  "ENV": "integration",
+  "API_BASE_URL": "https://replace-with-integration-host.example",
+  "MAPBOX_ACCESS_TOKEN": "replace-with-an-integration-mapbox-public-token"
+}
