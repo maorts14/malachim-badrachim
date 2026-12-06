@@ -8,7 +8,7 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 it('shows reported availability and filters exact states', async () => {
   const person = (id: number, name: string, is_available: boolean | null): ApiUser => ({
     id, user_id: id, username: name, display_name: name, email: '', phone: '', role: 'user',
-    latitude: 32, longitude: 34, location_updated_at: '2026-01-01T00:00:00Z', is_available,
+    latitude: 32, longitude: 34, location_updated_at: new Date().toISOString(), is_available,
   });
   vi.spyOn(rescueApi, 'listUsers').mockResolvedValue([
     person(1, 'Available', true), person(2, 'Unavailable', false), person(3, 'Unknown', null),

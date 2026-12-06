@@ -5,7 +5,7 @@ import ResourceState from '../ResourceState/ResourceState';
 import { useDashboardResource } from '../../hooks/useDashboardResource';
 
 const statusLabel: Record<ApiAlert['status'], string> = {
-  OPEN: 'פתוח', DISPATCHED: 'שובץ', ACCEPTED: 'התקבל',
+  OPEN: 'ממתין', DISPATCHED: 'שובץ', ACCEPTED: 'התקבל',
   IN_PROGRESS: 'בטיפול', RESOLVED: 'טופל', CANCELLED: 'בוטל',
 };
 const priorityLabel: Record<ApiAlert['priority'], string> = {
@@ -29,6 +29,10 @@ export default function EventTable() {
   const [title, setTitle] = useState('');
   const [status, setStatus] = useState<'ALL' | ApiAlert['status']>('ALL');
   const [priority, setPriority] = useState<'ALL' | ApiAlert['priority']>('ALL');
+  const [createdFrom, setCreatedFrom] = useState('');
+  const [createdTo, setCreatedTo] = useState('');
+  const [sortBy, setSortBy] = useState<'created_at' | 'updated_at' | 'priority' | 'status'>('created_at');
+  const [sortDirection, setSortDirection] = useState<'asc' | 'desc'>('desc');
   const [actionError, setActionError] = useState<string | null>(null);
   const [actionNotice, setActionNotice] = useState<string | null>(null);
   const [closingId, setClosingId] = useState<number | null>(null);
@@ -62,11 +66,34 @@ export default function EventTable() {
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', refreshVisible); };
   }, [alertsLoading, alertsRefreshing, refreshAlerts]);
 
-  const filteredAlerts = useMemo(() => alerts.filter((alert) => (
-    (!title || alert.title.toLowerCase().includes(title.toLowerCase()))
-    && (status === 'ALL' || alert.status === status)
-    && (priority === 'ALL' || alert.priority === priority)
-  )), [alerts, priority, status, title]);
+  const filteredAlerts = useMemo(() => alerts
+    .filter((alert) => {
+      const createdAt = Date.parse(alert.created_at);
+      const afterStart = !createdFrom || createdAt >= Date.parse(`${createdFrom}T00:00:00`);
+      const beforeEnd = !createdTo || createdAt <= Date.parse(`${createdTo}T23:59:59.999`);
+      return (!title || alert.title.toLowerCase().includes(title.toLowerCase()))
+        && (status === 'ALL' || alert.status === status)
+        && (priority === 'ALL' || alert.priority === priority)
+        && afterStart && beforeEnd;
+    })
+    .sort((left, right) => {
+      const value = sortBy === 'priority'
+        ? ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].indexOf(left.priority) - ['LOW', 'MEDIUM', 'HIGH', 'CRITICAL'].indexOf(right.priority)
+        : sortBy === 'status'
+          ? statusLabel[left.status].localeCompare(statusLabel[right.status], 'he')
+          : Date.parse(left[sortBy]) - Date.parse(right[sortBy]);
+      return sortDirection === 'asc' ? value : -value;
+    }), [alerts, createdFrom, createdTo, priority, sortBy, sortDirection, status, title]);
+
+  const resetFilters = () => {
+    setTitle('');
+    setStatus('ALL');
+    setPriority('ALL');
+    setCreatedFrom('');
+    setCreatedTo('');
+    setSortBy('created_at');
+    setSortDirection('desc');
+  };
 
   const finishAlert = async (alert: ApiAlert, status: 'RESOLVED' | 'CANCELLED') => {
     const verb = status === 'RESOLVED' ? 'לסגור' : 'לבטל';
@@ -201,6 +228,22 @@ export default function EventTable() {
 
   return (
     <div className="table-wrapper" dir="rtl">
+      <header className="event-table__header">
+        <div><p className="event-table__eyebrow">שליטה ותיעדוף</p><h1>כל האירועים</h1><p>סינון ומיון מתבצעים על הרשימה הטעונה, ומתרעננים אוטומטית.</p></div>
+        <button type="button" className="clear-btn event-table__refresh" onClick={() => void alertsResource.refresh()} disabled={alertsResource.loading || alertsResource.refreshing}>
+          {alertsResource.refreshing ? 'מתעדכן…' : 'רענון נתונים'}
+        </button>
+      </header>
+      <section className="event-filter-bar" aria-label="סינון אירועים">
+        <label className="event-filter event-filter--search"><span>חיפוש</span><input aria-label="חיפוש אירוע" value={title} placeholder="כותרת אירוע…" onChange={(event) => setTitle(event.target.value)} /></label>
+        <label className="event-filter"><span>סטטוס</span><select className="event-filter__dark" value={status} onChange={(event) => setStatus(event.target.value as typeof status)}><option value="ALL">כל הסטטוסים</option>{Object.entries(statusLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label className="event-filter"><span>עדיפות</span><select className="event-filter__dark" value={priority} onChange={(event) => setPriority(event.target.value as typeof priority)}><option value="ALL">כל העדיפויות</option>{Object.entries(priorityLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>
+        <label className="event-filter"><span>נפתח מתאריך</span><input aria-label="נפתח מתאריך" type="date" value={createdFrom} onChange={(event) => setCreatedFrom(event.target.value)} /></label>
+        <label className="event-filter"><span>נפתח עד תאריך</span><input aria-label="נפתח עד תאריך" type="date" value={createdTo} onChange={(event) => setCreatedTo(event.target.value)} /></label>
+        <label className="event-filter"><span>מיון לפי</span><select className="event-filter__dark" value={sortBy} onChange={(event) => setSortBy(event.target.value as typeof sortBy)}><option value="created_at">מועד פתיחה</option><option value="updated_at">עדכון אחרון</option><option value="priority">עדיפות</option><option value="status">סטטוס</option></select></label>
+        <button type="button" className="event-filter__direction" onClick={() => setSortDirection((current) => current === 'asc' ? 'desc' : 'asc')} aria-label="החלפת כיוון מיון">{sortDirection === 'desc' ? 'החדש ביותר' : 'הישן ביותר'}</button>
+        <button type="button" className="event-filter__reset" onClick={resetFilters}>נקה סינון</button>
+      </section>
       <ResourceState error={alertsResource.error} loading={alertsResource.loading} refreshing={alertsResource.refreshing} empty={alerts.length === 0} onRetry={() => void alertsResource.refresh()} loadingLabel="טוען אירועים…" emptyLabel="אין אירועים להצגה." />
       {!alertsResource.loading && !alertsResource.error && alerts.length > 0 && filteredAlerts.length === 0 && <p role="status">לא נמצאו אירועים התואמים לסינון.</p>}
       {alertsResource.error && alertsResource.data && <p role="status">ייתכן שרשימת האירועים אינה מעודכנת.</p>}
@@ -208,24 +251,18 @@ export default function EventTable() {
       {actionNotice && <p role="status">{actionNotice}</p>}
       <table className="event-table">
         <thead>
-            <tr><th>אירוע</th><th>מיקום</th><th>סטטוס</th><th>עדיפות</th><th>נפתח</th><th>מתנדבים</th><th>פעולות</th></tr>
-          <tr className="filters">
-            <th><input aria-label="חיפוש אירוע" value={title} placeholder="חפש..." onChange={(event) => setTitle(event.target.value)} /></th>
-            <th />
-            <th><select value={status} onChange={(event) => setStatus(event.target.value as typeof status)}><option value="ALL">הכל</option>{Object.entries(statusLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></th>
-            <th><select value={priority} onChange={(event) => setPriority(event.target.value as typeof priority)}><option value="ALL">הכל</option>{Object.entries(priorityLabel).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></th>
-            <th /><th /><th><button type="button" className="clear-btn" onClick={() => void alertsResource.refresh()} disabled={alertsResource.loading || alertsResource.refreshing}>רענן</button></th>
-          </tr>
+            <tr><th>אירוע</th><th>מיקום</th><th>סטטוס</th><th>עדיפות</th><th>נפתח</th><th>עודכן</th><th>מתנדבים</th><th>פעולות</th></tr>
         </thead>
         <tbody>
           {filteredAlerts.map((alert) => (
             <tr key={alert.id}>
-              <td>{alert.title}</td>
-              <td>{alert.latitude.toFixed(5)}, {alert.longitude.toFixed(5)}</td>
-              <td><span className="badge status">{statusLabel[alert.status]}</span></td>
-              <td><span className="badge priority">{priorityLabel[alert.priority]}</span></td>
-              <td>{new Date(alert.created_at).toLocaleString('he-IL')}</td>
-              <td>{alert.assignments.length ? alert.assignments.map((assignment) => <div key={assignment.user_id}>{assignment.username} — {assignmentLabels[assignment.status]}</div>) : 'טרם שובץ'}</td>
+              <td data-label="אירוע"><strong>{alert.title}</strong>{alert.description && <small className="event-table__description">{alert.description}</small>}</td>
+              <td data-label="מיקום"><a className="event-table__map-link" href={`https://www.openstreetmap.org/?mlat=${alert.latitude}&mlon=${alert.longitude}#map=16/${alert.latitude}/${alert.longitude}`} target="_blank" rel="noreferrer">{alert.latitude.toFixed(5)}, {alert.longitude.toFixed(5)}</a></td>
+              <td data-label="סטטוס"><span className={`badge status status--${alert.status.toLowerCase()}`}>{statusLabel[alert.status]}</span></td>
+              <td data-label="עדיפות"><span className={`badge priority priority--${alert.priority.toLowerCase()}`}>{priorityLabel[alert.priority]}</span></td>
+              <td data-label="נפתח">{new Date(alert.created_at).toLocaleString('he-IL')}</td>
+              <td data-label="עודכן">{new Date(alert.updated_at).toLocaleString('he-IL')}</td>
+              <td data-label="מתנדבים">{alert.assignments.length ? alert.assignments.map((assignment) => <div key={assignment.user_id}>{assignment.username} — {assignmentLabels[assignment.status]}</div>) : 'טרם שובץ'}</td>
               <td className="actions">
                 <button type="button" className="action-btn view" disabled={!!alertsResource.error || closingId !== null || alert.status === 'RESOLVED' || alert.status === 'CANCELLED'} onClick={() => void openDispatcher(alert)}>שבץ</button>
                 <button type="button" className="action-btn close" disabled={!!alertsResource.error || closingId !== null || alert.status === 'RESOLVED' || alert.status === 'CANCELLED'} onClick={() => void finishAlert(alert, 'RESOLVED')}>סגור</button>

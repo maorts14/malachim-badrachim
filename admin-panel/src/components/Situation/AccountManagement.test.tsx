@@ -31,7 +31,7 @@ it('requires confirmation before disabling an account', async () => {
 });
 
 it('shows a disabled available person as disabled and lets a manager reactivate them', async () => {
-  const disabled = { ...person, is_active: false, is_available: true };
+  const disabled = { ...person, is_active: false, is_available: true, location_updated_at: new Date().toISOString() };
   vi.mocked(rescueApi.listUsers).mockResolvedValue([disabled]);
   const activate = vi.spyOn(rescueApi, 'setUserActive').mockResolvedValue({ ...disabled, is_active: true });
   vi.spyOn(window, 'confirm').mockReturnValue(true);

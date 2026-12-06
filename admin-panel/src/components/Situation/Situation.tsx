@@ -1,4 +1,4 @@
-import { useCallback, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import "./Situation.css";
 import { toDashboardUser } from "../../data/userPresentation";
 import { isApiError, rescueApi, type ApiUser } from "../../services/api";
@@ -15,6 +15,7 @@ export default function Situation() {
   const [contactSearch, setContactSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("הכל");
   const [sortOrder, setSortOrder] = useState<SortOrder>(null);
+  const [, setFreshnessClock] = useState(0);
   const { user } = useAuth();
   const [draftRoles, setDraftRoles] = useState<Record<number, ApiUser['role']>>({});
   const [savingId, setSavingId] = useState<number | null>(null);
@@ -26,6 +27,11 @@ export default function Situation() {
   const usersResource = useDashboardResource(loadUsers);
   const accounts = usersResource.data ?? [];
   const rows: User[] = accounts.map(toDashboardUser);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setFreshnessClock((current) => current + 1), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
   const saveRole = async (account: ApiUser) => {
     const role = draftRoles[account.id] ?? account.role;

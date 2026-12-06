@@ -2,7 +2,6 @@ import { Navigate, Routes, Route } from "react-router-dom";
 import { Fragment, useState } from "react";
 import "./App.css";
 import Layout from "./components/Layout/Layout";
-import EventTable from "./components/EventTable/EventTable";
 import Situation from "./components/Situation/Situation";
 import EventsModal from "./components/EventsModal/EventModal";
 import Ptt from "./components/PTT/Ptt";
@@ -21,9 +20,9 @@ function App() {
   return (
     <Fragment>
       <Routes>
-        <Route index path="/" element={user ? <Navigate to="/events-table" replace /> : <Login />} />
+        <Route index path="/" element={user ? <Navigate to="/geography" replace /> : <Login />} />
         <Route element={<ProtectedLayout windowOpen={windowOpen} setWindowOpen={setWindowOpen} />}>
-          <Route path="/events-table" element={<EventTable />} />
+          <Route path="/events-table" element={<Navigate to="/geography" replace />} />
           <Route path="/situation" element={<Situation />} />
           <Route path="/chat" element={<Messages />} />
           <Route path="/geography" element={<Geography />} />
