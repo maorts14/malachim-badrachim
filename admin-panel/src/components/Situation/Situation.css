@@ -21,6 +21,16 @@
   -webkit-overflow-scrolling: touch;
 }
 
+.situation__account-create { margin: 12px 0; padding: 12px; border: 1px solid var(--border); border-radius: 8px; }
+.situation__account-create summary { cursor: pointer; font-weight: 600; }
+.situation__account-create form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; padding-top: 12px; }
+.situation__account-create label { display: flex; flex-direction: column; gap: 4px; }
+.situation__account-field { display: flex; flex-direction: column; gap: 4px; }
+.situation__account-field small { color: #a43819; max-width: 260px; }
+.situation__account-field [aria-invalid="true"] { border: 2px solid #a43819; }
+.situation__account-create p { flex-basis: 100%; margin: 0; }
+.situation__account-actions { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-top: 6px; }
+
 .situation__table {
   width: 100%;
   min-width: 0;

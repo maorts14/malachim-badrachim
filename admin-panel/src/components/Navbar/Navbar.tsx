@@ -144,11 +144,13 @@ const Navbar: FC<NavbarProps> = ({setWindowOpen }) => {
         onClick={() => setMenuOpen(false)}
       />
 
-      <UserModal
-        open={userModalOpen}
-        onClose={() => setUserModalOpen(false)}
-        user={selectedUser}
-      />
+      {userModalOpen && (
+        <UserModal
+          open
+          onClose={() => setUserModalOpen(false)}
+          user={selectedUser}
+        />
+      )}
 
       <SettingsModal
         open={settingsModalOpen}

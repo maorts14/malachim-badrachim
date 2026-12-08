@@ -1,10 +1,10 @@
 from django.urls import path
 from rest_framework.routers import DefaultRouter
-from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
+from .mobile_token_views import MobileTokenObtainPairView, MobileTokenRefreshView
 
 from .views import (
     AlertViewSet, RegisterDeviceView, WhoAmIView, RegisterView,
-    SessionView, SessionLoginView, SessionLogoutView, JWTLogoutView,
+    SessionView, SessionLoginView, SessionLogoutView, JWTLogoutView, DeferredSessionLogoutView,
     PasswordResetRequestView, PasswordResetConfirmView,
     UserProfileViewSet, GroupViewSet, MessageViewSet, NotificationViewSet,
 )
@@ -17,10 +17,11 @@ router.register(r"message", MessageViewSet, basename="message")
 router.register(r"notification", NotificationViewSet, basename="notification")
 
 urlpatterns = router.urls + [
-    path('token/', TokenObtainPairView.as_view(), name='token_obtain_pair'),
-    path('token/refresh/', TokenRefreshView.as_view(), name='token_refresh'),
+    path('token/', MobileTokenObtainPairView.as_view(), name='token_obtain_pair'),
+    path('token/refresh/', MobileTokenRefreshView.as_view(), name='token_refresh'),
     path('auth/register/', RegisterView.as_view(), name='register'),
     path('auth/logout/', JWTLogoutView.as_view(), name='jwt-logout'),
+    path('auth/revoke-session/', DeferredSessionLogoutView.as_view(), name='deferred-session-logout'),
     path('auth/password-reset/', PasswordResetRequestView.as_view(), name='password-reset'),
     path('auth/password-reset/<uid>/<token>/', PasswordResetConfirmView.as_view(), name='password-reset-confirm'),
     # Both spellings are registered on purpose. Shipped mobile builds POST to

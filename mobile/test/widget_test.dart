@@ -23,7 +23,7 @@ void main() {
 
     expect(find.text('הכל'), findsOneWidget);
     expect(find.text('דחוף'), findsOneWidget);
-    expect(find.text('לא שובץ'), findsOneWidget);
+    expect(find.text('ממתין'), findsOneWidget);
     expect(find.text('בטיפול'), findsOneWidget);
     expect(find.text('טופל'), findsOneWidget);
     expect(find.text('אין אירועים להצגה כרגע'), findsOneWidget);
@@ -62,6 +62,31 @@ void main() {
     expect(selectedId, event.id);
   });
 
+  testWidgets(
+      'pending filter uses the volunteer assignment even when another responder accepted',
+      (tester) async {
+    final event = AlertMessage(
+        id: 9,
+        title: 'Pending incident',
+        description: '',
+        latitude: 32,
+        longitude: 34,
+        status: 'ACCEPTED',
+        myAssignmentStatus: 'PENDING',
+        priority: 'HIGH',
+        location: '',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026));
+    await tester.pumpWidget(MaterialApp(
+        home: Directionality(
+            textDirection: TextDirection.rtl,
+            child: EventsList(events: [event], onSelected: _ignoreEvent))));
+    await tester.tap(find.text('ממתין'));
+    await tester.pumpAndSettle();
+    expect(find.text('Pending incident'), findsOneWidget);
+    expect(find.text('ממתין למענה'), findsOneWidget);
+  });
+
   testWidgets('renders a responsive event detail screen',
       (WidgetTester tester) async {
     await tester.binding.setSurfaceSize(const Size(393, 852));
@@ -73,7 +98,8 @@ void main() {
       description: 'נדרשת בדיקה ראשונית של המצב בשטח.',
       latitude: 32.0853,
       longitude: 34.7818,
-      status: 'OPEN',
+      status: 'ACCEPTED',
+      myAssignmentStatus: 'PENDING',
       priority: 'HIGH',
       location: 'שדרות רוטשילד, תל אביב',
       createdAt: DateTime(2026, 10, 18, 10, 30),

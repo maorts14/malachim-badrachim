@@ -18,6 +18,7 @@ class StorageManager {
   static const String bearer = 'bearer';
   static const String jwtAccessToken = 'jwtAccessToken';
   static const String jwtRefreshToken = 'jwtRefreshToken';
+  static const String pendingSessionRevocations = 'pendingSessionRevocations';
   static const String pnToken = 'pnTokenKey';
   static const resentSmsKey = 'resentSmsKey';
   static const String uUID = 'UUID';
@@ -107,6 +108,21 @@ class StorageManager {
   Future<void> clearJwtTokens() async {
     await _storage.delete(key: jwtAccessToken);
     await _storage.delete(key: jwtRefreshToken);
+  }
+
+  Future<List<String>> getPendingSessionRevocations() async {
+    final value = await _storage.read(key: pendingSessionRevocations);
+    if (value == null) return [];
+    return List<String>.from(jsonDecode(value) as List);
+  }
+
+  Future<void> savePendingSessionRevocations(List<String> tokens) async {
+    if (tokens.isEmpty) {
+      await _storage.delete(key: pendingSessionRevocations);
+    } else {
+      await _storage.write(
+          key: pendingSessionRevocations, value: jsonEncode(tokens));
+    }
   }
 
   Future<bool> hasPushNotificationToken() async {

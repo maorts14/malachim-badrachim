@@ -29,7 +29,7 @@ void main() {
     test('accepts a password reset link', () {
       expect(
         AppRoutePaths.locationFromIncomingUri(
-          Uri.parse('rescue://reset-password/user-id/reset-token'),
+          Uri.parse('rescuealert://reset-password/user-id/reset-token'),
         ),
         '/reset-password/user-id/reset-token',
       );

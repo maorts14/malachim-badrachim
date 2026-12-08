@@ -1,5 +1,8 @@
 import 'package:flutter/foundation.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:rescue_app/domain/services/api/rest_api_service.dart';
+import 'package:rescue_app/domain/services/api/rest_api_models.dart';
+import 'package:rescue_app/domain/services/device_service.dart';
 import 'package:rescue_app/managers/storage_manager.dart';
 
 class AuthService {
@@ -21,9 +24,11 @@ class AuthService {
     try {
       await _apiClient.refreshAccessToken(refreshToken: refresh);
       session.value = true;
-    } catch (_) {
+    } on InvalidSessionException {
       await _apiClient.clearTokens();
       session.value = false;
+    } on SessionChangedException {
+      // A newer login or logout owns the current session.
     }
   }
 
@@ -44,6 +49,16 @@ class AuthService {
 
   Future<void> signOut() async {
     try {
+      try {
+        await _apiClient.unregisterDevice(await DeviceService().getDeviceId());
+      } catch (_) {
+        // Sign-out must remain possible without network access.
+      }
+      try {
+        await FirebaseMessaging.instance.deleteToken();
+      } catch (_) {
+        // Token deletion may fail offline; registration transfers it on next sign-in.
+      }
       await _apiClient.logout();
     } finally {
       session.value = false;

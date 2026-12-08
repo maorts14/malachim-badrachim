@@ -34,3 +34,6 @@ admin-panel/dist/
 
 # Local mobile emulator captures and debugging screenshots
 mobile/*.png
+
+# Local simulator output
+tool/*.log

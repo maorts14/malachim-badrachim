@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 
 import 'package:rescue_app/domain/services/auth_service.dart';
+import 'package:rescue_app/domain/services/api/rest_api_models.dart';
 
 class SignUpScreen extends StatefulWidget {
-  const SignUpScreen({super.key});
+  const SignUpScreen({super.key, this.signUp});
+
+  final Future<void> Function(String email, String password)? signUp;
 
   @override
   State<SignUpScreen> createState() => _SignUpScreenState();
@@ -42,16 +45,41 @@ class _SignUpScreenState extends State<SignUpScreen> {
     try {
       final String email = _emailController.text.trim();
       final String password = _passwordController.text;
-      await AuthService().signUp(email: email, password: password);
+      if (widget.signUp != null) {
+        await widget.signUp!(email, password);
+      } else {
+        await AuthService().signUp(email: email, password: password);
+      }
 
       if (!mounted) {
         return;
       }
       context.pop();
+    } on RegistrationException catch (error) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = switch (error.failure) {
+            RegistrationFailure.duplicateEmail =>
+              'כבר קיים חשבון עם כתובת האימייל הזאת. אפשר לנסות להתחבר.',
+            RegistrationFailure.invalidEmail =>
+              'כתובת האימייל אינה תקינה. יש לבדוק ולנסות שוב.',
+            RegistrationFailure.invalidPassword =>
+              'הסיסמה אינה תקינה. יש לבדוק ולנסות שוב.',
+            RegistrationFailure.network =>
+              'לא ניתן להתחבר לשרת. יש לבדוק את החיבור ולנסות שוב.',
+            RegistrationFailure.unavailable =>
+              'לא ניתן להירשם כרגע. יש לנסות שוב מאוחר יותר.',
+            RegistrationFailure.invalidInput =>
+              'לא ניתן להירשם עם הפרטים שהוזנו. יש לבדוק ולנסות שוב.',
+          };
+        });
+      }
     } catch (_) {
-      setState(() {
-        _errorMessage = 'שגיאה בלתי צפויה. נסה שוב.';
-      });
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'שגיאה בלתי צפויה. נסה שוב.';
+        });
+      }
     } finally {
       if (mounted) {
         setState(() {
@@ -130,8 +158,8 @@ class _SignUpScreenState extends State<SignUpScreen> {
                         if (text.isEmpty) {
                           return 'יש להזין סיסמה';
                         }
-                        if (text.length < 6) {
-                          return 'לפחות 6 תווים';
+                        if (text.length < 8) {
+                          return 'לפחות 8 תווים';
                         }
                         return null;
                       },
