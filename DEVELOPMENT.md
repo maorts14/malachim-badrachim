@@ -92,6 +92,20 @@ the applied migrations without deleting data:
 docker compose -f docker-compose.local.yml exec -T backend python manage.py showmigrations alerts
 ```
 
+## Dispatcher address lookup
+
+The event form autocompletes an address after a short typing pause and offers
+an explicit reverse lookup for a map point. Reverse results are accepted only
+when their mapped point is
+within 200 metres of the selected coordinates, preventing a nearby-but-wrong
+street from being saved as the event address.
+
+Autocomplete uses Mapbox Geocoding v6, which is appropriate for live search.
+Set `GEOCODER_MAPBOX_ACCESS_TOKEN` in the backend environment; the token stays
+server-side and is not exposed in the dispatcher. `GEOCODER_PROVIDER=nominatim`
+is retained only for explicit manual search, never autocomplete, because the
+public Nominatim service forbids autocomplete traffic.
+
 The mobile-session migration invalidates legacy mobile JWTs, so existing mobile
 test accounts must sign in again. To remove expired mobile-session records, run
 `python manage.py prune_mobile_sessions` in the backend environment; schedule

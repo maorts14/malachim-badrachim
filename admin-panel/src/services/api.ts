@@ -20,6 +20,7 @@ export interface ApiAlert {
   id: number;
   title: string;
   description: string;
+  address?: string;
   latitude: number;
   longitude: number;
   status: AlertStatus;
@@ -29,6 +30,16 @@ export interface ApiAlert {
   assignments: AlertAssignment[];
   idempotent_replay?: boolean;
 }
+
+export interface GeocodingResult {
+  id?: string;
+  label: string;
+  local_label?: string;
+  latitude?: number;
+  longitude?: number;
+}
+
+export interface ReverseGeocodingResult { label: string; distance_metres: number; }
 
 export interface ApiUser {
   /** Profile primary key, used for profile/map presentation. */
@@ -220,8 +231,11 @@ export const rescueApi = {
     request<ApiUser>(`/user/${profileId}/account-status/`, { method: 'POST', body: JSON.stringify({ is_active }) }),
   createAccount: (payload: { email: string; password: string; display_name: string; role: ApiUser['role'] }) =>
     request<ApiUser>('/user/accounts/', { method: 'POST', body: JSON.stringify(payload) }),
-  createAlert: (payload: Pick<ApiAlert, 'title' | 'description' | 'latitude' | 'longitude' | 'priority'>, requestId: string) =>
+  createAlert: (payload: Pick<ApiAlert, 'title' | 'description' | 'address' | 'latitude' | 'longitude' | 'priority'>, requestId: string) =>
     request<ApiAlert>('/alerts/', { method: 'POST', headers: { 'Idempotency-Key': requestId }, body: JSON.stringify(payload) }),
+  searchAddress: (query: string, sessionToken: string) => request<{ results: GeocodingResult[] }>(`/alerts/geocode/?${new URLSearchParams({ query, session_token: sessionToken })}`),
+  retrieveAddress: (mapboxId: string, sessionToken: string) => request<{ result: Required<GeocodingResult> }>(`/alerts/geocode/?${new URLSearchParams({ mapbox_id: mapboxId, session_token: sessionToken })}`),
+  reverseAddress: (latitude: number, longitude: number) => request<{ result: ReverseGeocodingResult | null }>(`/alerts/geocode/?${new URLSearchParams({ latitude: String(latitude), longitude: String(longitude) })}`),
   updateAlert: (id: number, payload: Partial<ApiAlert>) =>
     request<ApiAlert>(`/alerts/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) }),
   dispatchAlert: (id: number, userIds: number[], requestId: string) =>

@@ -248,6 +248,7 @@ class AlertSerializer(serializers.ModelSerializer):
             "id",
             "title",
             "description",
+            "address",
             "latitude",
             "longitude",
             "status",

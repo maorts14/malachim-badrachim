@@ -43,7 +43,7 @@ export default function Geography() {
     const [detailsOpen, setDetailsOpen] = useState(false);
     const [railWidth, setRailWidth] = useState(390);
     const resizeCleanup = useRef<(() => void) | null>(null);
-    const [statusFilter, setStatusFilter] = useState<ApiAlert['status'][]>([]);
+    const [statusFilter, setStatusFilter] = useState<ApiAlert['status'][]>(['OPEN', 'DISPATCHED', 'ACCEPTED', 'IN_PROGRESS']);
     const [priorityFilter, setPriorityFilter] = useState<ApiAlert['priority'][]>([]);
     const [openedSort, setOpenedSort] = useState<'newest' | 'oldest'>('newest');
     const [search, setSearch] = useState('');
@@ -61,7 +61,11 @@ export default function Geography() {
     }, [mapResource.refresh]);
 
     const markers: MapMarker[] = useMemo(() => [
-        ...alerts.map((alert) => ({
+        ...alerts.filter((alert) =>
+            (statusFilter.length === 0 || statusFilter.includes(alert.status))
+            && (priorityFilter.length === 0 || priorityFilter.includes(alert.priority))
+            && (!search || `${alert.title} ${alert.description}`.toLowerCase().includes(search.toLowerCase()))
+        ).map((alert) => ({
             id: `alert-${alert.id}`,
             latitude: alert.latitude,
             longitude: alert.longitude,
@@ -94,7 +98,7 @@ export default function Geography() {
                 ],
             },
         })),
-    ], [alerts, users]);
+    ], [alerts, users, statusFilter, priorityFilter, search]);
 
     const focusedAlert = focusedMarkerId?.startsWith('alert-')
         ? alerts.find((alert) => `alert-${alert.id}` === focusedMarkerId) ?? null
@@ -210,7 +214,7 @@ export default function Geography() {
                 <div>
                   <p className="eyebrow">ניהול בזמן אמת</p>
                   <h1>אירועים פעילים</h1>
-                  <p>{visibleAlerts.length} מתוך {alerts.length} אירועים פתוחים</p>
+                  <p>{visibleAlerts.length} מתוך {alerts.length} אירועים</p>
                 </div>
                 <button type="button" className="map-refresh" onClick={() => void mapResource.refresh()} disabled={mapResource.loading || mapResource.refreshing}>
                   {mapResource.refreshing ? 'מתעדכן…' : 'רענון'}

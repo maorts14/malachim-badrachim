@@ -1995,7 +1995,7 @@ class RealtimeMessageContractTests(TransactionTestCase):
 
 
 class DispatcherMapApiTests(APITestCase):
-    def test_map_routes_exclude_terminal_incidents_and_stale_or_disabled_users(self):
+    def test_map_routes_include_all_incidents_and_exclude_stale_or_disabled_users(self):
         dispatcher = User.objects.create_user(username='map-dispatcher', is_staff=True)
         dispatcher.userprofile.role = UserProfile.Role.EMERGENCY_DISPATCHER
         dispatcher.userprofile.save(update_fields=['role'])
@@ -2018,6 +2018,4 @@ class DispatcherMapApiTests(APITestCase):
         self.assertEqual([row['user_id'] for row in users.data], [fresh.pk])
         self.assertEqual(alerts.status_code, status.HTTP_200_OK)
         visible_alerts = {row['id'] for row in alerts.data}
-        self.assertEqual(visible_alerts, {active_alert.pk})
-        self.assertNotIn(resolved_alert.pk, visible_alerts)
-        self.assertNotIn(cancelled_alert.pk, visible_alerts)
+        self.assertEqual(visible_alerts, {active_alert.pk, resolved_alert.pk, cancelled_alert.pk})

@@ -2,7 +2,7 @@
 /* ── Layout ───────────────────────────── */
 .panelBoardApp {
   min-height: calc(100vh - 76px);
-  background: #f4f6fa;
+  background: var(--app-canvas);
   direction: rtl;
 }
 
@@ -19,7 +19,7 @@
 .incident-rail,
 .geography-content {
   background: var(--bg, #fff);
-  border: 1px solid #e1e5ed;
+  border: 1px solid var(--border);
   border-radius: 16px;
   box-shadow: 0 12px 32px rgb(24 38 64 / 8%);
 }
@@ -48,9 +48,9 @@
 .incident-rail h1,
 .map-canvas-header h2,
 .incident-rail__header p { margin: 0; }
-.incident-rail h1, .map-canvas-header h2 { color: #16233d; font-size: 22px; }
-.incident-rail__header > div > p:last-child { margin-top: 4px; color: #667085; font-size: 13px; }
-.eyebrow { color: #60708e; font-size: 12px; font-weight: 700; letter-spacing: .02em; }
+.incident-rail h1, .map-canvas-header h2 { color: var(--text-h); font-size: 22px; }
+.incident-rail__header > div > p:last-child { margin-top: 4px; color: var(--text); font-size: 13px; }
+.eyebrow { color: var(--text); font-size: 12px; font-weight: 700; letter-spacing: .02em; }
 
 .map-refresh {
   padding: 9px 12px;

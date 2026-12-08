@@ -38,6 +38,7 @@ class _IncidentChatScreenState extends State<IncidentChatScreen> {
   Timer? _timer;
   bool _allowExit = false;
   bool _confirmingExit = false;
+  int? _currentUserId;
   late final Future<bool> Function() _deepLinkGuard = _leaveForDeepLink;
 
   @override
@@ -46,6 +47,7 @@ class _IncidentChatScreenState extends State<IncidentChatScreen> {
     DeepLinkGuard.confirmLeave = _deepLinkGuard;
     _text.addListener(_draftChanged);
     unawaited(_refresh());
+    unawaited(_loadCurrentUser());
     _timer = Timer.periodic(
         const Duration(seconds: 5), (_) => unawaited(_refresh()));
   }
@@ -63,6 +65,15 @@ class _IncidentChatScreenState extends State<IncidentChatScreen> {
 
   void _draftChanged() {
     setState(() {});
+  }
+
+  Future<void> _loadCurrentUser() async {
+    try {
+      final profile = await RestApiService().getCurrentUserProfile();
+      if (mounted) setState(() => _currentUserId = profile['user_id'] as int?);
+    } catch (_) {
+      // Messages remain readable if the profile lookup is temporarily unavailable.
+    }
   }
 
   Future<void> _confirmExit() async {
@@ -201,9 +212,43 @@ class _IncidentChatScreenState extends State<IncidentChatScreen> {
                               itemCount: _messages!.length,
                               itemBuilder: (context, index) {
                                 final message = _messages![index];
-                                return ListTile(
-                                    title: Text(message.sender.username),
-                                    subtitle: Text(message.text));
+                                final own = message.sender.id == _currentUserId;
+                                final colors = Theme.of(context).colorScheme;
+                                return Align(
+                                  alignment: own
+                                      ? AlignmentDirectional.centerEnd
+                                      : AlignmentDirectional.centerStart,
+                                  child: Container(
+                                    constraints:
+                                        const BoxConstraints(maxWidth: 320),
+                                    margin: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 4),
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 12, vertical: 9),
+                                    decoration: BoxDecoration(
+                                      color: own
+                                          ? colors.primaryContainer
+                                          : colors.surfaceContainerHighest,
+                                      borderRadius: BorderRadius.circular(14),
+                                    ),
+                                    child: Column(
+                                      crossAxisAlignment: own
+                                          ? CrossAxisAlignment.end
+                                          : CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                            own
+                                                ? 'את/ה'
+                                                : message.sender.username,
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .labelMedium),
+                                        const SizedBox(height: 3),
+                                        Text(message.text),
+                                      ],
+                                    ),
+                                  ),
+                                );
                               })),
               SafeArea(
                   child: Row(children: [

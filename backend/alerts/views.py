@@ -45,11 +45,12 @@ from .models import (
     Message,
     Notification,
 )
-from .notifications import send_alert_assignment_notification, send_alert_closed_notification
+from .notifications import send_alert_assignment_notification, send_alert_closed_notification, send_event_chat_message_notification
 from .mobile_sessions import issue_mobile_refresh, _session_id
 from .voice_rooms import disconnect_removed_members, prepare_voice_room, retire_account_voice_rooms, retire_voice_room
 from .permissions import IsDispatcher, IsManager, is_dispatcher
 from .realtime import publish_message_created
+from .geocoding import GeocodingError, retrieve_address, reverse_address, search_address
 from .serializers import (
     AlertSerializer, DeviceRegistrationSerializer, DispatchCandidateSerializer,
     UserProfileSerializer, GroupSerializer, GroupEditPreconditionSerializer, GroupMemberRequestSerializer, MessageSerializer, MessageFilterSerializer,
@@ -652,6 +653,11 @@ class MessageViewSet(viewsets.ModelViewSet):
             serializer.instance = message
         if created:
             transaction.on_commit(lambda: publish_message_created(message.id))
+            if message.alert_id is not None:
+                transaction.on_commit(
+                    lambda: send_event_chat_message_notification(message=message),
+                    robust=True,
+                )
 
     @action(detail=False, methods=['get'])
     def list_messages(self, request):
@@ -734,17 +740,46 @@ class AlertViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         if self.action in {
-            'create', 'update', 'partial_update', 'destroy', 'dispatch_alert', 'remind_pending', 'map',
+            'create', 'update', 'partial_update', 'destroy', 'dispatch_alert', 'remind_pending', 'map', 'geocode',
         }:
             return [IsDispatcher()]
         return [IsAuthenticated()]
 
+    @action(detail=False, methods=['get'], url_path='geocode')
+    def geocode(self, request):
+        class GeocodeQuery(serializers.Serializer):
+            query = serializers.CharField(required=False, allow_blank=False, max_length=300)
+            session_token = serializers.UUIDField(required=False)
+            mapbox_id = serializers.CharField(required=False, allow_blank=False, max_length=500)
+            latitude = serializers.FloatField(required=False, min_value=-90, max_value=90)
+            longitude = serializers.FloatField(required=False, min_value=-180, max_value=180)
+
+            def validate(self, attrs):
+                has_query = 'query' in attrs
+                has_retrieve = 'mapbox_id' in attrs
+                has_coordinates = 'latitude' in attrs or 'longitude' in attrs
+                if sum((has_query, has_retrieve, has_coordinates)) != 1 or has_coordinates and {'latitude', 'longitude'} - attrs.keys():
+                    raise serializers.ValidationError('Provide an address query, a selected address, or both latitude and longitude.')
+                if has_retrieve and 'session_token' not in attrs:
+                    raise serializers.ValidationError({'session_token': 'An autocomplete session is required.'})
+                return attrs
+
+        query = GeocodeQuery(data=request.query_params)
+        query.is_valid(raise_exception=True)
+        try:
+            if 'query' in query.validated_data:
+                return Response({'results': search_address(query.validated_data['query'], str(query.validated_data['session_token']) if 'session_token' in query.validated_data else None)})
+            if 'mapbox_id' in query.validated_data:
+                return Response({'result': retrieve_address(query.validated_data['mapbox_id'], str(query.validated_data['session_token']))})
+            result = reverse_address(query.validated_data['latitude'], query.validated_data['longitude'])
+            return Response({'result': result})
+        except GeocodingError as error:
+            return Response({'detail': str(error)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
+
     @action(detail=False, methods=['get'], url_path='map')
     def map(self, request):
-        """Return incidents that still require operational attention."""
-        alerts = self.get_queryset().exclude(
-            status__in=[Alert.Status.RESOLVED, Alert.Status.CANCELLED],
-        ).order_by('-updated_at', '-pk')
+        """Return incidents for the dispatcher map; the client chooses visible statuses."""
+        alerts = self.get_queryset().order_by('-updated_at', '-pk')
         return Response(self.get_serializer(alerts, many=True).data)
 
     @action(detail=True, methods=['get'], url_path='dispatch-candidates')

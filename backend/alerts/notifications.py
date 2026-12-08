@@ -45,6 +45,26 @@ def send_alert_closed_notification(*, alert_id, status):
     return _send_alert_notification(alert_id=alert_id, tokens=tokens, event_type='alert_closed', body=body)
 
 
+def send_event_chat_message_notification(*, message):
+    """Notify responders already travelling to or present at an incident."""
+    if message.alert_id is None:
+        return 0
+    user_ids = AlertAssignment.objects.filter(
+        alert_id=message.alert_id,
+        status__in=[AlertAssignment.Status.ACCEPTED, AlertAssignment.Status.ARRIVED],
+    ).exclude(user_id=message.sender_id).values_list('user_id', flat=True)
+    tokens = list(
+        DeviceRegistration.objects.filter(user_uid__in=[str(user_id) for user_id in user_ids])
+        .values_list('push_token', flat=True)
+    )
+    return _send_alert_notification(
+        alert_id=message.alert_id,
+        tokens=tokens,
+        event_type='event_chat_message',
+        body='נשלחה הודעה חדשה בשיח האירוע. פתחו את האפליקציה לפרטים.',
+    )
+
+
 def _send_alert_notification(*, alert_id, tokens, event_type, body):
     if not tokens:
         return 0

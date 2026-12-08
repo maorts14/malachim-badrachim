@@ -236,6 +236,14 @@ DEFAULT_FROM_EMAIL = config('DEFAULT_FROM_EMAIL', default='no-reply@rescue-alert
 EMAIL_BACKEND = config('EMAIL_BACKEND', default='django.core.mail.backends.smtp.EmailBackend')
 PASSWORD_RESET_URL = config('PASSWORD_RESET_URL', default='')
 
+# Address search is invoked only by a dispatcher action. The endpoint remains
+# configurable so production can switch provider without changing clients.
+GEOCODER_PROVIDER = config('GEOCODER_PROVIDER', default='mapbox')
+GEOCODER_URL = config('GEOCODER_URL', default='https://nominatim.openstreetmap.org')
+GEOCODER_USER_AGENT = config('GEOCODER_USER_AGENT', default='RescueAlertSystem/0.1 dispatcher-address-lookup')
+GEOCODER_MAPBOX_ACCESS_TOKEN = config('GEOCODER_MAPBOX_ACCESS_TOKEN', default='')
+GEOCODER_REVERSE_MAX_DISTANCE_METRES = config('GEOCODER_REVERSE_MAX_DISTANCE_METRES', default=200, cast=int)
+
 # LiveKit is the realtime PTT transport. Clients obtain short-lived, room-scoped
 # tokens from Django; the API secret is never exposed to a browser or mobile app.
 LIVEKIT_URL = config('LIVEKIT_URL', default='')

@@ -35,6 +35,8 @@ services:
       LIVEKIT_INTERNAL_URL: http://livekit:7880
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-secret}
+      GEOCODER_PROVIDER: ${GEOCODER_PROVIDER:-mapbox}
+      GEOCODER_MAPBOX_ACCESS_TOKEN: ${GEOCODER_MAPBOX_ACCESS_TOKEN:-}
     volumes:
       - ./backend:/app
       - ./backend/firebase-service-account.json:/run/secrets/firebase-service-account.json:ro

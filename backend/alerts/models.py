@@ -124,6 +124,7 @@ class Alert(models.Model):
 
     title = models.CharField(max_length=255)
     description = models.TextField(blank=True)
+    address = models.CharField(max_length=500, blank=True)
     location = gis_models.PointField(geography=False)
     status = models.CharField(
         max_length=20,
