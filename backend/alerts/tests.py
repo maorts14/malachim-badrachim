@@ -28,6 +28,14 @@ from .realtime import publish_message_created
 from .mobile_sessions import issue_mobile_refresh
 
 
+class InfrastructureHealthTests(APITestCase):
+    def test_health_check_requires_a_reachable_database(self):
+        response = self.client.get('/api/health/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json(), {'status': 'ok'})
+
+
 class AuthApiTests(APITestCase):
     def test_profile_deletion_is_not_an_account_management_action(self):
         manager = User.objects.create_user(username='delete-guard-manager')

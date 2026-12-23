@@ -110,7 +110,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
-    # Serves files from STATIC_ROOT under gunicorn, which (unlike runserver)
+    # Serves files from STATIC_ROOT under Daphne, which (unlike runserver)
     # does not serve static files itself. Must sit directly after
     # SecurityMiddleware and before everything else.
     'whitenoise.middleware.WhiteNoiseMiddleware',
@@ -205,7 +205,7 @@ USE_TZ = True
 
 # STATIC FILES
 
-STATIC_URL = 'static/'
+STATIC_URL = '/static/'
 STATIC_ROOT = BASE_DIR / 'staticfiles'
 
 

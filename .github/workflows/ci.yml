@@ -1,6 +1,7 @@
 name: Validate rescue-alert-system
 
 on:
+  workflow_call:
   pull_request:
   push:
     branches: [main, master, integration]

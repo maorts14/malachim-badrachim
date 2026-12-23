@@ -9,6 +9,7 @@ db.sqlite3
 # Environment variables
 .env
 .env.local
+.env.integration
 mobile/.env.local
 
 # Secrets

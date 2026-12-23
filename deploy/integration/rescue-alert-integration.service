@@ -1,0 +1,14 @@
+[Unit]
+Description=Rescue Alert integration stack
+Requires=docker.service
+After=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/rescue-alert-system-integration
+ExecStart=/usr/bin/docker compose --env-file .env -f docker-compose.integration.yml up -d --pull always --remove-orphans
+ExecStop=/usr/bin/docker compose --env-file .env -f docker-compose.integration.yml down
+
+[Install]
+WantedBy=multi-user.target
