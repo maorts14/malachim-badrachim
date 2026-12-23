@@ -117,8 +117,8 @@ export default function EventTable() {
     setLoadingResponders(true);
     setResponderError(null);
     try {
-      if (!dispatchTarget) return;
-      const result = await rescueApi.listDispatchCandidates(dispatchTarget.id, {
+      if (dispatchTargetId === null) return;
+      const result = await rescueApi.listDispatchCandidates(dispatchTargetId, {
         search: responderSearch,
         availableOnly,
         radiusKm,
@@ -135,7 +135,7 @@ export default function EventTable() {
     } finally {
       if (requestId === responderRequest.current) setLoadingResponders(false);
     }
-  }, [availableOnly, dispatchTarget, locationMaxAgeMinutes, radiusKm, responderPage, responderSearch]);
+  }, [availableOnly, dispatchTargetId, locationMaxAgeMinutes, radiusKm, responderPage, responderSearch]);
 
   useEffect(() => {
     if (dispatchTargetId === null) return;
@@ -150,6 +150,8 @@ export default function EventTable() {
   }, [dispatchTargetId, loadingResponders, submittingDispatch, refreshResponders]);
 
   useEffect(() => {
+    // Start the request immediately so closing and reopening invalidates the old request.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     if (dispatchTargetId !== null && !submittingDispatch) void refreshResponders();
   }, [availableOnly, dispatchTargetId, locationMaxAgeMinutes, radiusKm, responderPage, responderSearch, refreshResponders, submittingDispatch]);
 

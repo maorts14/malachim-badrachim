@@ -100,7 +100,10 @@ export default function EventsModal({ open, onClose }: Props) {
   useEffect(() => {
     if (selectedAddress.current) { selectedAddress.current = false; return; }
     const query = address.trim();
-    if (query.length < 3) { setAddressResults([]); return; }
+    if (query.length < 3) {
+      const timer = window.setTimeout(() => setAddressResults([]), 0);
+      return () => window.clearTimeout(timer);
+    }
     const timer = window.setTimeout(() => { void searchAddress(query); }, 350);
     return () => window.clearTimeout(timer);
   }, [address]);

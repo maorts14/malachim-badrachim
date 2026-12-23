@@ -31,7 +31,8 @@ class AvailabilityRevisionMigrationTests(TransactionTestCase):
             self.assertTrue(upgraded.is_available)
             self.assertEqual(upgraded.availability_revision, 0)
         finally:
-            MigrationExecutor(connection).migrate(new_target)
+            executor = MigrationExecutor(connection)
+            executor.migrate(executor.loader.graph.leaf_nodes())
 
 
 class ProfileUpdateIdentityTests(APITestCase):

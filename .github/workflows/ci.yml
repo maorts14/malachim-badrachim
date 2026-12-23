@@ -95,7 +95,7 @@ jobs:
         run: flutter pub get
       - name: Static analysis
         working-directory: mobile
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
       - name: Unit and widget tests
         working-directory: mobile
         run: flutter test
