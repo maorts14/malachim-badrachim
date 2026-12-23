@@ -66,7 +66,7 @@ services:
     image: livekit/livekit-server:v1.9.10
     restart: unless-stopped
     entrypoint: ["/bin/sh", "-c"]
-    command: ['exec /livekit-server --config /etc/livekit/livekit.yaml --keys "$$LIVEKIT_API_KEY:$$LIVEKIT_API_SECRET"']
+    command: ['exec /livekit-server --config /etc/livekit/livekit.yaml --keys "$$LIVEKIT_API_KEY: $$LIVEKIT_API_SECRET"']
     env_file: .env
     volumes:
       - ./livekit.integration.yaml:/etc/livekit/livekit.yaml:ro
