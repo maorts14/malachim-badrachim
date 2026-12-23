@@ -8,10 +8,6 @@ permissions:
   contents: read
   packages: write
 
-concurrency:
-  group: rescue-alert-integration
-  cancel-in-progress: false
-
 jobs:
   verify:
     uses: ./.github/workflows/ci.yml
@@ -50,6 +46,9 @@ jobs:
     needs: publish
     runs-on: ubuntu-24.04
     environment: integration
+    concurrency:
+      group: rescue-alert-integration
+      cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
       - name: Configure SSH
@@ -85,6 +84,9 @@ jobs:
     needs: deploy-integration
     runs-on: ubuntu-24.04
     environment: production
+    concurrency:
+      group: rescue-alert-production
+      cancel-in-progress: false
     steps:
       - name: Confirm production target is configured
         env:
