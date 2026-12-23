@@ -45,7 +45,7 @@ services:
       livekit:
         condition: service_started
     healthcheck:
-      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/api/health/', timeout=3)"]
+      test: ["CMD", "python", "-c", "import os; from urllib.request import Request, urlopen; urlopen(Request('http://127.0.0.1:8000/api/health/', headers={'Host': os.environ['ALLOWED_HOSTS'].split(',')[0].strip(), 'X-Forwarded-Proto': 'https'}), timeout=3)"]
       interval: 10s
       timeout: 5s
       retries: 12
@@ -65,7 +65,8 @@ services:
   livekit:
     image: livekit/livekit-server:v1.9.10
     restart: unless-stopped
-    command: sh -c 'livekit-server --config /etc/livekit/livekit.yaml --keys "$$LIVEKIT_API_KEY:$$LIVEKIT_API_SECRET"'
+    entrypoint: ["/bin/sh", "-c"]
+    command: ['exec /livekit-server --config /etc/livekit/livekit.yaml --keys "$$LIVEKIT_API_KEY:$$LIVEKIT_API_SECRET"']
     env_file: .env
     volumes:
       - ./livekit.integration.yaml:/etc/livekit/livekit.yaml:ro
