@@ -1580,7 +1580,7 @@ class SharedApiContractTests(APITestCase):
         )
         self.assertEqual(alert_response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(set(alert_response.data), {
-            'id', 'title', 'description', 'latitude', 'longitude', 'status', 'priority',
+            'id', 'title', 'description', 'address', 'latitude', 'longitude', 'status', 'priority',
             'created_at', 'updated_at', 'assignments', 'my_assignment_status',
         })
         self.assertIn(alert_response.data['status'], {'OPEN', 'DISPATCHED', 'ACCEPTED', 'IN_PROGRESS', 'RESOLVED', 'CANCELLED'})
