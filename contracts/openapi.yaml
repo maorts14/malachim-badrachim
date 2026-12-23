@@ -17,7 +17,6 @@ paths:
       tags:
       - alerts
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -45,7 +44,6 @@ paths:
               $ref: '#/components/schemas/Alert'
         required: true
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '201':
@@ -66,7 +64,6 @@ paths:
       tags:
       - alerts
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -99,7 +96,6 @@ paths:
               $ref: '#/components/schemas/Alert'
         required: true
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -131,7 +127,6 @@ paths:
             schema:
               $ref: '#/components/schemas/PatchedAlert'
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -152,7 +147,6 @@ paths:
       tags:
       - alerts
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '204':
@@ -185,7 +179,59 @@ paths:
                     type: integer
                   minItems: 1
       security:
-      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alert'
+          description: ''
+  /api/alerts/{id}/dispatch-candidates/:
+    get:
+      operationId: alerts_dispatch_candidates_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+        required: true
+      tags:
+      - alerts
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alert'
+          description: ''
+  /api/alerts/{id}/remind-pending/:
+    post:
+      operationId: alerts_remind_pending_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: integer
+        description: A unique integer value identifying this alert.
+        required: true
+      tags:
+      - alerts
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Alert'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Alert'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Alert'
+        required: true
+      security:
       - cookieAuth: []
       responses:
         '200':
@@ -222,7 +268,36 @@ paths:
                   - decline
                   - arrive
       security:
-      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alert'
+          description: ''
+  /api/alerts/geocode/:
+    get:
+      operationId: alerts_geocode_retrieve
+      tags:
+      - alerts
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Alert'
+          description: ''
+  /api/alerts/map/:
+    get:
+      operationId: alerts_map_retrieve
+      description: Return incidents for the dispatcher map; the client chooses visible
+        statuses.
+      tags:
+      - alerts
+      security:
       - cookieAuth: []
       responses:
         '200':
@@ -237,7 +312,6 @@ paths:
       tags:
       - alerts
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -252,7 +326,6 @@ paths:
       tags:
       - auth
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -263,7 +336,6 @@ paths:
       tags:
       - auth
       security:
-      - jwtAuth: []
       - cookieAuth: []
       - {}
       responses:
@@ -286,7 +358,6 @@ paths:
       tags:
       - auth
       security:
-      - jwtAuth: []
       - cookieAuth: []
       - {}
       responses:
@@ -298,8 +369,17 @@ paths:
       tags:
       - auth
       security:
-      - jwtAuth: []
       - cookieAuth: []
+      - {}
+      responses:
+        '200':
+          description: No response body
+  /api/auth/revoke-session/:
+    post:
+      operationId: auth_revoke_session_create
+      tags:
+      - auth
+      security:
       - {}
       responses:
         '200':
@@ -310,7 +390,6 @@ paths:
       tags:
       - auth
       security:
-      - jwtAuth: []
       - cookieAuth: []
       - {}
       responses:
@@ -322,7 +401,6 @@ paths:
       tags:
       - auth
       security:
-      - jwtAuth: []
       - cookieAuth: []
       - {}
       responses:
@@ -334,7 +412,6 @@ paths:
       tags:
       - auth
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -350,7 +427,6 @@ paths:
       tags:
       - TEST
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -363,7 +439,6 @@ paths:
       tags:
       - group
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -391,7 +466,6 @@ paths:
               $ref: '#/components/schemas/Group'
         required: true
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '201':
@@ -413,7 +487,6 @@ paths:
       tags:
       - group
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -424,6 +497,9 @@ paths:
           description: ''
     put:
       operationId: group_update
+      description: 'Optionally include expected: {name, members} from the last group
+        read. If the group differs, the update returns 409 without changing membership.
+        Legacy updates without expected remain supported.'
       parameters:
       - in: path
         name: id
@@ -446,7 +522,6 @@ paths:
               $ref: '#/components/schemas/Group'
         required: true
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -478,7 +553,6 @@ paths:
             schema:
               $ref: '#/components/schemas/PatchedGroup'
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -499,7 +573,6 @@ paths:
       tags:
       - group
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '204':
@@ -529,7 +602,6 @@ paths:
               $ref: '#/components/schemas/Group'
         required: true
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -554,7 +626,6 @@ paths:
       tags:
       - group
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -577,7 +648,6 @@ paths:
       tags:
       - group
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '204':
@@ -588,7 +658,6 @@ paths:
       tags:
       - message
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -616,7 +685,6 @@ paths:
               $ref: '#/components/schemas/Message'
         required: true
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '201':
@@ -637,7 +705,6 @@ paths:
       tags:
       - message
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -646,92 +713,12 @@ paths:
               schema:
                 $ref: '#/components/schemas/Message'
           description: ''
-    put:
-      operationId: message_update
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: string
-        required: true
-      tags:
-      - message
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/Message'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/Message'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/Message'
-        required: true
-      security:
-      - jwtAuth: []
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Message'
-          description: ''
-    patch:
-      operationId: message_partial_update
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: string
-        required: true
-      tags:
-      - message
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/PatchedMessage'
-          application/x-www-form-urlencoded:
-            schema:
-              $ref: '#/components/schemas/PatchedMessage'
-          multipart/form-data:
-            schema:
-              $ref: '#/components/schemas/PatchedMessage'
-      security:
-      - jwtAuth: []
-      - cookieAuth: []
-      responses:
-        '200':
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Message'
-          description: ''
-    delete:
-      operationId: message_destroy
-      parameters:
-      - in: path
-        name: id
-        schema:
-          type: string
-        required: true
-      tags:
-      - message
-      security:
-      - jwtAuth: []
-      - cookieAuth: []
-      responses:
-        '204':
-          description: No response body
   /api/message/list_messages/:
     get:
       operationId: message_list_messages_retrieve
       tags:
       - message
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -746,7 +733,6 @@ paths:
       tags:
       - notification
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -774,7 +760,6 @@ paths:
               $ref: '#/components/schemas/Notification'
         required: true
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '201':
@@ -790,13 +775,11 @@ paths:
       - in: path
         name: id
         schema:
-          type: integer
-        description: A unique integer value identifying this notification.
+          type: string
         required: true
       tags:
       - notification
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -811,8 +794,7 @@ paths:
       - in: path
         name: id
         schema:
-          type: integer
-        description: A unique integer value identifying this notification.
+          type: string
         required: true
       tags:
       - notification
@@ -829,7 +811,6 @@ paths:
               $ref: '#/components/schemas/Notification'
         required: true
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -844,8 +825,7 @@ paths:
       - in: path
         name: id
         schema:
-          type: integer
-        description: A unique integer value identifying this notification.
+          type: string
         required: true
       tags:
       - notification
@@ -861,7 +841,6 @@ paths:
             schema:
               $ref: '#/components/schemas/PatchedNotification'
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -876,13 +855,11 @@ paths:
       - in: path
         name: id
         schema:
-          type: integer
-        description: A unique integer value identifying this notification.
+          type: string
         required: true
       tags:
       - notification
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '204':
@@ -905,13 +882,21 @@ paths:
               $ref: '#/components/schemas/DeviceRegistration'
         required: true
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '204':
           description: Device registered
         '401':
           description: Missing or invalid token
+    delete:
+      operationId: notifications_token_destroy
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/notifications/token/:
     post:
       operationId: notifications_token_create_2
@@ -930,13 +915,21 @@ paths:
               $ref: '#/components/schemas/DeviceRegistration'
         required: true
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '204':
           description: Device registered
         '401':
           description: Missing or invalid token
+    delete:
+      operationId: notifications_token_destroy_2
+      tags:
+      - notifications
+      security:
+      - cookieAuth: []
+      responses:
+        '204':
+          description: No response body
   /api/token/:
     post:
       operationId: token_create
@@ -949,20 +942,20 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/TokenObtainPair'
+              $ref: '#/components/schemas/MobileTokenObtainPair'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/TokenObtainPair'
+              $ref: '#/components/schemas/MobileTokenObtainPair'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/TokenObtainPair'
+              $ref: '#/components/schemas/MobileTokenObtainPair'
         required: true
       responses:
         '200':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TokenObtainPair'
+                $ref: '#/components/schemas/MobileTokenObtainPair'
           description: ''
   /api/token/refresh/:
     post:
@@ -976,20 +969,20 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/TokenRefresh'
+              $ref: '#/components/schemas/MobileTokenRefresh'
           application/x-www-form-urlencoded:
             schema:
-              $ref: '#/components/schemas/TokenRefresh'
+              $ref: '#/components/schemas/MobileTokenRefresh'
           multipart/form-data:
             schema:
-              $ref: '#/components/schemas/TokenRefresh'
+              $ref: '#/components/schemas/MobileTokenRefresh'
         required: true
       responses:
         '200':
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/TokenRefresh'
+                $ref: '#/components/schemas/MobileTokenRefresh'
           description: ''
   /api/user/:
     get:
@@ -997,7 +990,6 @@ paths:
       tags:
       - user
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -1024,7 +1016,6 @@ paths:
             schema:
               $ref: '#/components/schemas/UserProfile'
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '201':
@@ -1046,7 +1037,6 @@ paths:
       tags:
       - user
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -1078,7 +1068,6 @@ paths:
             schema:
               $ref: '#/components/schemas/UserProfile'
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -1110,7 +1099,6 @@ paths:
             schema:
               $ref: '#/components/schemas/PatchedUserProfile'
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -1119,8 +1107,9 @@ paths:
               schema:
                 $ref: '#/components/schemas/UserProfile'
           description: ''
-    delete:
-      operationId: user_destroy
+  /api/user/{id}/account-status/:
+    post:
+      operationId: user_account_status_create
       parameters:
       - in: path
         name: id
@@ -1130,19 +1119,57 @@ paths:
         required: true
       tags:
       - user
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserProfile'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserProfile'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserProfile'
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
-        '204':
-          description: No response body
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+          description: ''
+  /api/user/accounts/:
+    post:
+      operationId: user_accounts_create
+      tags:
+      - user
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserProfile'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserProfile'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserProfile'
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+          description: ''
   /api/user/all/:
     get:
       operationId: user_all_retrieve
       tags:
       - user
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -1168,7 +1195,21 @@ paths:
             schema:
               $ref: '#/components/schemas/UserProfile'
       security:
-      - jwtAuth: []
+      - cookieAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+          description: ''
+  /api/user/map/:
+    get:
+      operationId: user_map_retrieve
+      description: Return only accounts whose map location is usable right now.
+      tags:
+      - user
+      security:
       - cookieAuth: []
       responses:
         '200':
@@ -1183,7 +1224,6 @@ paths:
       tags:
       - user
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -1209,7 +1249,6 @@ paths:
             schema:
               $ref: '#/components/schemas/UserProfile'
       security:
-      - jwtAuth: []
       - cookieAuth: []
       responses:
         '200':
@@ -1231,6 +1270,9 @@ components:
           maxLength: 255
         description:
           type: string
+        address:
+          type: string
+          maxLength: 500
         latitude:
           type: number
           format: double
@@ -1268,12 +1310,19 @@ components:
                 format: date-time
                 nullable: true
           readOnly: true
+        my_assignment_status:
+          nullable: true
+          readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/MyAssignmentStatusEnum'
+          - $ref: '#/components/schemas/NullEnum'
       required:
       - assignments
       - created_at
       - id
       - latitude
       - longitude
+      - my_assignment_status
       - title
       - updated_at
     DeviceRegistration:
@@ -1331,6 +1380,10 @@ components:
               type: string
               nullable: true
           readOnly: true
+        client_message_id:
+          type: string
+          format: uuid
+          writeOnly: true
         alert:
           type: integer
           nullable: true
@@ -1359,6 +1412,41 @@ components:
       - sender
       - timestamp
       - title
+    MobileTokenObtainPair:
+      type: object
+      properties:
+        username:
+          type: string
+          writeOnly: true
+        password:
+          type: string
+          writeOnly: true
+      required:
+      - password
+      - username
+    MobileTokenRefresh:
+      type: object
+      properties:
+        refresh:
+          type: string
+        access:
+          type: string
+          readOnly: true
+      required:
+      - access
+      - refresh
+    MyAssignmentStatusEnum:
+      enum:
+      - PENDING
+      - ACCEPTED
+      - DECLINED
+      - ARRIVED
+      type: string
+      description: |-
+        * `PENDING` - Pending response
+        * `ACCEPTED` - Accepted
+        * `DECLINED` - Declined
+        * `ARRIVED` - Arrived on scene
     Notification:
       type: object
       properties:
@@ -1375,6 +1463,9 @@ components:
       - id
       - token
       - user
+    NullEnum:
+      enum:
+      - null
     PatchedAlert:
       type: object
       properties:
@@ -1386,6 +1477,9 @@ components:
           maxLength: 255
         description:
           type: string
+        address:
+          type: string
+          maxLength: 500
         latitude:
           type: number
           format: double
@@ -1423,6 +1517,12 @@ components:
                 format: date-time
                 nullable: true
           readOnly: true
+        my_assignment_status:
+          nullable: true
+          readOnly: true
+          oneOf:
+          - $ref: '#/components/schemas/MyAssignmentStatusEnum'
+          - $ref: '#/components/schemas/NullEnum'
     PatchedGroup:
       type: object
       properties:
@@ -1436,49 +1536,6 @@ components:
           type: array
           items:
             type: integer
-    PatchedMessage:
-      type: object
-      properties:
-        id:
-          type: integer
-          readOnly: true
-        sender:
-          type: object
-          properties:
-            id:
-              type: integer
-            username:
-              type: string
-            email:
-              type: string
-              format: email
-            role:
-              type: string
-              nullable: true
-          readOnly: true
-        alert:
-          type: integer
-          nullable: true
-        group:
-          type: integer
-          nullable: true
-        title:
-          type: string
-          maxLength: 255
-        text:
-          type: string
-        latitude:
-          type: number
-          format: double
-          nullable: true
-        longitude:
-          type: number
-          format: double
-          nullable: true
-        timestamp:
-          type: string
-          format: date-time
-          readOnly: true
     PatchedNotification:
       type: object
       properties:
@@ -1507,6 +1564,9 @@ components:
           type: string
           format: email
           readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
         display_name:
           type: string
           maxLength: 150
@@ -1518,11 +1578,26 @@ components:
         latitude:
           type: number
           format: double
+          maximum: 90
+          minimum: -90
           nullable: true
         longitude:
           type: number
           format: double
+          maximum: 180
+          minimum: -180
           nullable: true
+        location_updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        is_available:
+          type: boolean
+          nullable: true
+        availability_revision:
+          type: integer
+          readOnly: true
     PlatformEnum:
       enum:
       - android
@@ -1571,37 +1646,6 @@ components:
         * `IN_PROGRESS` - In Progress
         * `RESOLVED` - Resolved
         * `CANCELLED` - Cancelled
-    TokenObtainPair:
-      type: object
-      properties:
-        username:
-          type: string
-          writeOnly: true
-        password:
-          type: string
-          writeOnly: true
-        access:
-          type: string
-          readOnly: true
-        refresh:
-          type: string
-          readOnly: true
-      required:
-      - access
-      - password
-      - refresh
-      - username
-    TokenRefresh:
-      type: object
-      properties:
-        access:
-          type: string
-          readOnly: true
-        refresh:
-          type: string
-      required:
-      - access
-      - refresh
     UserProfile:
       type: object
       properties:
@@ -1618,6 +1662,9 @@ components:
           type: string
           format: email
           readOnly: true
+        is_active:
+          type: boolean
+          readOnly: true
         display_name:
           type: string
           maxLength: 150
@@ -1629,14 +1676,32 @@ components:
         latitude:
           type: number
           format: double
+          maximum: 90
+          minimum: -90
           nullable: true
         longitude:
           type: number
           format: double
+          maximum: 180
+          minimum: -180
           nullable: true
+        location_updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+        is_available:
+          type: boolean
+          nullable: true
+        availability_revision:
+          type: integer
+          readOnly: true
       required:
+      - availability_revision
       - email
       - id
+      - is_active
+      - location_updated_at
       - user_id
       - username
   securitySchemes:
@@ -1644,10 +1709,6 @@ components:
       type: apiKey
       in: cookie
       name: sessionid
-    jwtAuth:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
 tags:
 - name: TEST
   description: "\U0001F534 **Start here.** Use `GET /api/auth/whoami/` to confirm

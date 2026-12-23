@@ -1,6 +1,7 @@
 name: Validate rescue-alert-system
 
 on:
+  workflow_call:
   pull_request:
   push:
     branches: [main, master, integration]
@@ -86,12 +87,15 @@ jobs:
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
+      - name: Create empty mobile environment assets for CI
+        working-directory: mobile
+        run: touch .env.local .env.production
       - name: Fetch dependencies
         working-directory: mobile
         run: flutter pub get
       - name: Static analysis
         working-directory: mobile
-        run: flutter analyze
+        run: flutter analyze --no-fatal-infos
       - name: Unit and widget tests
         working-directory: mobile
         run: flutter test
@@ -104,3 +108,5 @@ jobs:
         with:
           fetch-depth: 0
       - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

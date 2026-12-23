@@ -18,17 +18,26 @@ class HomeScreen extends StatefulWidget {
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _selectedIndex = 0;
 
   @override
   void initState() {
     super.initState();
-    LocationRepository().startTracking();
+    WidgetsBinding.instance.addObserver(this);
+    LocationRepository().refreshAvailability();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      LocationRepository().refreshAvailability();
+    }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     LocationRepository().stopTracking();
     super.dispose();
   }
@@ -39,14 +48,6 @@ class _HomeScreenState extends State<HomeScreen> {
     'קשר',
     'אנשי קשר',
     'הגדרות',
-  ];
-
-  static const List<String> _subtitles = <String>[
-    'ניהול אירועים בזמן אמת',
-    'מפת אירועים',
-    'קשר קולי',
-    'צוות המתנדבים',
-    'החשבון שלי',
   ];
 
   // @override
@@ -65,7 +66,6 @@ class _HomeScreenState extends State<HomeScreen> {
           children: [
             _FigmaHeader(
               title: _titles[_selectedIndex],
-              subtitle: _subtitles[_selectedIndex],
               // The Figma reference keeps the header clear on content-focused
               // tabs. Account actions remain available from the events tab.
               onProfilePressed:
@@ -79,7 +79,7 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ],
         ),
-        bottomNavigationBar: _FigmaBottomNavigation(
+        bottomNavigationBar: HomeBottomNavigation(
           selectedIndex: _selectedIndex,
           onSelected: (index) => setState(() => _selectedIndex = index),
         ),
@@ -174,12 +174,10 @@ class _HomeScreenState extends State<HomeScreen> {
 class _FigmaHeader extends StatelessWidget {
   const _FigmaHeader({
     required this.title,
-    required this.subtitle,
     this.onProfilePressed,
   });
 
   final String title;
-  final String subtitle;
   final VoidCallback? onProfilePressed;
 
   @override
@@ -189,62 +187,53 @@ class _FigmaHeader extends StatelessWidget {
       child: SafeArea(
         bottom: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 16),
-          child: Column(
-            // Do not constrain the header to a fixed height: Android text
-            // scaling can legitimately make its two-line title taller.
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(
-                height: 60,
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    if (onProfilePressed != null)
-                      InkWell(
-                        onTap: onProfilePressed,
-                        borderRadius: BorderRadius.circular(24),
-                        child: Container(
-                          width: 44,
-                          height: 44,
-                          decoration: const BoxDecoration(
-                              color: Color(0x1AFFFFFF), shape: BoxShape.circle),
-                          alignment: Alignment.center,
-                          child: SvgPicture.asset(
-                              'assets/images/figma/figma_icon_10.svg',
-                              width: 20,
-                              height: 20),
-                        ),
-                      )
-                    else
-                      const SizedBox(width: 44, height: 44),
-                    Image.asset('assets/images/figma/raw_image_2.png',
-                        width: 81, height: 60, fit: BoxFit.contain),
-                  ],
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+          child: SizedBox(
+            height: 52,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                Expanded(
+                  child: Text(
+                    title,
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w800,
+                      fontSize: 23,
+                    ),
+                  ),
                 ),
-              ),
-              Align(
-                  alignment: Alignment.centerRight,
-                  child: Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.end,
-                          children: [
-                            Text(subtitle,
-                                style: const TextStyle(
-                                    color: Color(0x99FFFFFF),
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w500,
-                                    height: 1.2)),
-                            const SizedBox(height: 2),
-                            Text(title,
-                                style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 23,
-                                    height: 1.25)),
-                          ]))),
-            ],
+                if (onProfilePressed != null)
+                  InkWell(
+                    onTap: onProfilePressed,
+                    borderRadius: BorderRadius.circular(24),
+                    child: Container(
+                      width: 44,
+                      height: 44,
+                      decoration: const BoxDecoration(
+                        color: Color(0x1AFFFFFF),
+                        shape: BoxShape.circle,
+                      ),
+                      alignment: Alignment.center,
+                      child: SvgPicture.asset(
+                        'assets/images/figma/figma_icon_10.svg',
+                        width: 20,
+                        height: 20,
+                      ),
+                    ),
+                  )
+                else
+                  Image.asset(
+                    'assets/images/figma/raw_image_2.png',
+                    width: 70,
+                    height: 52,
+                    fit: BoxFit.contain,
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -252,9 +241,9 @@ class _FigmaHeader extends StatelessWidget {
   }
 }
 
-class _FigmaBottomNavigation extends StatelessWidget {
-  const _FigmaBottomNavigation(
-      {required this.selectedIndex, required this.onSelected});
+class HomeBottomNavigation extends StatelessWidget {
+  const HomeBottomNavigation(
+      {super.key, required this.selectedIndex, required this.onSelected});
 
   final int selectedIndex;
   final ValueChanged<int> onSelected;
@@ -270,22 +259,31 @@ class _FigmaBottomNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      height: 72,
       decoration: const BoxDecoration(
         color: Color(0xFF16233A),
         border: Border(top: BorderSide(color: Color(0x1AFFFFFF))),
       ),
-      child: Row(
-        children: [
-          for (var index = 0; index < _items.length; index++)
-            Expanded(
-              child: InkWell(
-                onTap: () => onSelected(index),
-                child: _NavItem(
-                    item: _items[index], selected: index == selectedIndex),
-              ),
+      child: SafeArea(
+        top: false,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 72),
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var index = 0; index < _items.length; index++)
+                  Expanded(
+                    child: InkWell(
+                      onTap: () => onSelected(index),
+                      child: _NavItem(
+                          item: _items[index],
+                          selected: index == selectedIndex),
+                    ),
+                  ),
+              ],
             ),
-        ],
+          ),
+        ),
       ),
     );
   }
@@ -309,22 +307,21 @@ class _NavItem extends StatelessWidget {
               decoration: BoxDecoration(
                   color: const Color(0xFF128A5E),
                   borderRadius: BorderRadius.circular(8))),
-        Center(
-          child: Padding(
-            padding: const EdgeInsets.only(top: 4),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SvgPicture.asset(item.asset, width: 23, height: 23),
-                const SizedBox(height: 4),
-                Text(item.label,
-                    style: TextStyle(
-                        color:
-                            selected ? Colors.white : const Color(0x8CFFFFFF),
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600)),
-              ],
-            ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(2, 9, 2, 9),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SvgPicture.asset(item.asset, width: 23, height: 23),
+              const SizedBox(height: 4),
+              Text(item.label,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                      color: selected ? Colors.white : const Color(0x8CFFFFFF),
+                      fontSize: 11,
+                      fontWeight: FontWeight.w600)),
+            ],
           ),
         ),
       ],

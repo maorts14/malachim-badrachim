@@ -2,15 +2,31 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 
 /// Central access point for all environment variables.
 ///
-/// Values are loaded from .env.local or .env.production via flutter_dotenv.
-/// Run with --dart-define=ENV=production to load the production env file.
+/// Local interactive runs load `.env.local` through flutter_dotenv. Packaged
+/// builds use compile-time values supplied by `tool/build-android.ps1`.
 class AppEnv {
   const AppEnv._();
 
-  static String get mapboxAccessToken =>
-      dotenv.env['MAPBOX_ACCESS_TOKEN'] ?? '';
+  static const String _definedEnvironment =
+      String.fromEnvironment('ENV', defaultValue: '');
+  static const String _definedApiBaseUrl =
+      String.fromEnvironment('API_BASE_URL', defaultValue: '');
+  static const String _definedMapboxAccessToken =
+      String.fromEnvironment('MAPBOX_ACCESS_TOKEN', defaultValue: '');
 
-  static String get env => dotenv.env['ENV'] ?? 'local';
+  static bool get hasBuildConfiguration =>
+      _definedEnvironment.isNotEmpty &&
+      _definedApiBaseUrl.isNotEmpty &&
+      _definedMapboxAccessToken.isNotEmpty;
+
+  static String get mapboxAccessToken =>
+      _definedMapboxAccessToken.isNotEmpty
+          ? _definedMapboxAccessToken
+          : dotenv.env['MAPBOX_ACCESS_TOKEN'] ?? '';
+
+  static String get env => _definedEnvironment.isNotEmpty
+      ? _definedEnvironment
+      : dotenv.env['ENV'] ?? 'local';
 
   /// Origin of the backend, without the `/api` prefix.
   ///
@@ -20,7 +36,10 @@ class AppEnv {
   /// answers with 404 -- so any trailing `/api` is trimmed here rather than in
   /// the .env files, which are gitignored and differ per machine.
   static String get apiBaseUrl {
-    var base = (dotenv.env['API_BASE_URL'] ?? _defaultApiBaseUrl).trim();
+    var base = (_definedApiBaseUrl.isNotEmpty
+            ? _definedApiBaseUrl
+            : dotenv.env['API_BASE_URL'] ?? _defaultApiBaseUrl)
+        .trim();
     base = base.replaceFirst(RegExp(r'/+$'), '');
     base = base.replaceFirst(RegExp(r'/api$'), '');
     return base.replaceFirst(RegExp(r'/+$'), '');

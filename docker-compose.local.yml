@@ -26,10 +26,17 @@ services:
       - .env.local
     environment:
       FIREBASE_SERVICE_ACCOUNT: /run/secrets/firebase-service-account.json
+      PASSWORD_RESET_URL: 'rescuealert://reset-password/{uid}/{token}'
+      EMAIL_BACKEND: django.core.mail.backends.console.EmailBackend
+      CSRF_TRUSTED_ORIGINS: 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173'
+      CORS_ALLOWED_ORIGINS: 'http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173,http://127.0.0.1:4173'
       REDIS_URL: redis://redis:6379/0
       LIVEKIT_URL: ${LIVEKIT_URL:-ws://localhost:7880}
+      LIVEKIT_INTERNAL_URL: http://livekit:7880
       LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:-devkey}
       LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:-secret}
+      GEOCODER_PROVIDER: ${GEOCODER_PROVIDER:-mapbox}
+      GEOCODER_MAPBOX_ACCESS_TOKEN: ${GEOCODER_MAPBOX_ACCESS_TOKEN:-}
     volumes:
       - ./backend:/app
       - ./backend/firebase-service-account.json:/run/secrets/firebase-service-account.json:ro
@@ -66,7 +73,9 @@ services:
 
   livekit:
     image: livekit/livekit-server:v1.9.10
-    command: --dev --bind 0.0.0.0
+    command: --dev --bind 0.0.0.0 --config /etc/livekit/local.yaml
+    volumes:
+      - ./livekit.local.yaml:/etc/livekit/local.yaml:ro
     ports:
       - "7880:7880"
       - "7881:7881"

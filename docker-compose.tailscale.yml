@@ -1,0 +1,10 @@
+# Use with docker-compose.local.yml for physical Android devices connected to
+# the same Tailscale tailnet. TAILSCALE_IP is supplied by
+# tool/start-tailscale-development.ps1; do not hard-code a user's address.
+services:
+  backend:
+    environment:
+      ALLOWED_HOSTS: localhost,127.0.0.1,${TAILSCALE_IP}
+      LIVEKIT_URL: ws://${TAILSCALE_IP}:7880
+  livekit:
+    command: --dev --bind 0.0.0.0 --node-ip ${TAILSCALE_IP} --config /etc/livekit/local.yaml

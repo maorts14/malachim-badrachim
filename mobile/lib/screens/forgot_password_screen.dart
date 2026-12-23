@@ -33,13 +33,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
     try {
       await RestApiService()
           .requestPasswordReset(email: _emailController.text.trim());
-      setState(() {
-        _emailSent = true;
-      });
+      if (mounted) setState(() => _emailSent = true);
     } catch (_) {
-      setState(() {
-        _errorMessage = 'שגיאה בלתי צפויה. נסה שוב.';
-      });
+      if (mounted) setState(() => _errorMessage = 'שגיאה בלתי צפויה. נסה שוב.');
     } finally {
       if (mounted) {
         setState(() {
@@ -136,13 +132,13 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
         const Icon(Icons.mark_email_read_outlined, size: 64),
         const SizedBox(height: 16),
         const Text(
-          'נשלח אימייל לאיפוס סיסמה!',
+          'בקשת איפוס הסיסמה התקבלה',
           textAlign: TextAlign.center,
           style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 8),
         Text(
-          'בדוק את תיבת הדואר שלך בכתובת ${_emailController.text.trim()}',
+          'אם קיים חשבון בכתובת ${_emailController.text.trim()}, יישלח אליו קישור לאיפוס.',
           textAlign: TextAlign.center,
           style: const TextStyle(fontSize: 14),
         ),

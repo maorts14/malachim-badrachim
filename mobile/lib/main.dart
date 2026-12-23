@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:rescue_app/constants/app_env.dart';
 import 'package:rescue_app/screens/rescue_alert_app.dart';
 import 'firebase_options.dart';
 import 'firebase_options_local.dart';
@@ -47,13 +48,15 @@ class _AppStartupState extends State<_AppStartup> {
 
 Future<void> _prepareApp() async {
   const env = String.fromEnvironment('ENV', defaultValue: 'local');
-  await _loadEnvironment(env);
+  if (!AppEnv.hasBuildConfiguration) {
+    await _loadEnvironment(env);
+  }
   // Android may initialize the default Firebase app from google-services
   // before Dart starts. Reusing it avoids a startup-only duplicate-app crash.
   if (Firebase.apps.isEmpty) {
     try {
       await Firebase.initializeApp(
-        options: env == 'local'
+        options: env == 'local' || env == 'development'
             ? LocalFirebaseOptions.currentPlatform
             : DefaultFirebaseOptions.currentPlatform,
       ).timeout(const Duration(seconds: 8));

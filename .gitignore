@@ -9,6 +9,7 @@ db.sqlite3
 # Environment variables
 .env
 .env.local
+.env.integration
 mobile/.env.local
 
 # Secrets
@@ -34,3 +35,6 @@ admin-panel/dist/
 
 # Local mobile emulator captures and debugging screenshots
 mobile/*.png
+
+# Local simulator output
+tool/*.log

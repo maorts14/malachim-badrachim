@@ -5,9 +5,10 @@
 .gc-root {
   display: flex;
   flex-direction: column;
-  height: 100vh;
+  min-height: 0;
+  height: auto;
   font-family: var(--sans);
-  background: var(--social-bg);
+  background: var(--surface-muted);
   overflow: hidden;
 
 }
@@ -46,7 +47,7 @@
   padding: 10px 16px;
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
-  height: 60px;
+  height: 64px;
 }
 
 .gc-header__left {
@@ -59,7 +60,8 @@
   width: 40px;
   height: 40px;
   border-radius: 50%;
-  background: var(--code-bg);
+  color: #fff;
+  background: #172744;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -111,7 +113,7 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
-  background: var(--code-bg);
+  background: var(--surface-muted);
 }
 
 /* ── Date divider ──────────────────────────────────────────────────────────── */
@@ -175,7 +177,7 @@
 }
 
 .gc-bubble--right {
-  background: var(--bg);
+  background: var(--surface);
   border-top-right-radius: 2px;
   max-width: 65%;
 }

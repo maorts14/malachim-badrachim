@@ -1,41 +1,166 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:rescue_app/domain/services/api/rest_api_service.dart';
+import 'package:rescue_app/domain/services/api/rest_api_models.dart';
+import 'package:rescue_app/repositories/location_repository.dart';
 
 class SettingsScreen extends StatefulWidget {
-  const SettingsScreen({super.key});
+  const SettingsScreen(
+      {super.key,
+      this.loadProfile,
+      this.notificationPermission,
+      this.locationPermission,
+      this.openDeviceSettings,
+      this.locationRepository});
+
+  final Future<Map<String, dynamic>> Function()? loadProfile;
+  final Future<bool> Function()? notificationPermission;
+  final Future<bool> Function()? locationPermission;
+  final Future<bool> Function()? openDeviceSettings;
+  final LocationRepository? locationRepository;
 
   @override
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
-class _SettingsScreenState extends State<SettingsScreen> {
+class _SettingsScreenState extends State<SettingsScreen>
+    with WidgetsBindingObserver {
   final _nameController = TextEditingController();
   final _phoneController = TextEditingController();
   bool _loading = true;
+  bool _loaded = false;
   bool _saving = false;
   bool _editingDetails = false;
+  bool? _available;
+  bool _savingAvailability = false;
+  bool? _notificationAllowed;
+  bool? _locationAllowed;
+  bool _checkingLocation = true;
+  int _locationCheckRevision = 0;
+  int _availabilityRevision = 0;
+  late final LocationRepository _locationRepository;
+  bool _wasPendingUnavailable = false;
+
+  void _pendingUnavailableChanged() {
+    if (mounted) {
+      setState(() {
+        _availabilityRevision++;
+        final pending = _locationRepository.hasPendingUnavailable;
+        if (_wasPendingUnavailable && !pending) _available = false;
+        _wasPendingUnavailable = pending;
+      });
+    }
+  }
 
   @override
   void initState() {
     super.initState();
+    _locationRepository = widget.locationRepository ?? LocationRepository();
+    _wasPendingUnavailable = _locationRepository.hasPendingUnavailable;
+    _locationRepository.pendingUnavailableUserId
+        .addListener(_pendingUnavailableChanged);
+    _locationRepository.unavailableConflictUserId
+        .addListener(_pendingUnavailableChanged);
+    WidgetsBinding.instance.addObserver(this);
+    _checkNotificationPermission();
+    _checkLocationPermission();
     _loadProfile();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _locationRepository.pendingUnavailableUserId
+        .removeListener(_pendingUnavailableChanged);
+    _locationRepository.unavailableConflictUserId
+        .removeListener(_pendingUnavailableChanged);
     _nameController.dispose();
     _phoneController.dispose();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      _checkNotificationPermission();
+      _checkLocationPermission();
+    }
+  }
+
+  Future<void> _checkLocationPermission() async {
+    final revision = ++_locationCheckRevision;
+    if (mounted) setState(() => _checkingLocation = true);
+    try {
+      final allowed =
+          await (widget.locationPermission?.call() ?? _deviceLocationAllowed());
+      if (mounted && revision == _locationCheckRevision) {
+        setState(() {
+          _locationAllowed = allowed;
+          _checkingLocation = false;
+        });
+      }
+    } catch (_) {
+      if (mounted && revision == _locationCheckRevision) {
+        setState(() {
+          _locationAllowed = null;
+          _checkingLocation = false;
+        });
+      }
+    }
+  }
+
+  Future<bool> _deviceLocationAllowed() async {
+    final enabled = await Geolocator.isLocationServiceEnabled();
+    final permission = await Geolocator.checkPermission();
+    return enabled &&
+        (permission == LocationPermission.always ||
+            permission == LocationPermission.whileInUse);
+  }
+
+  Future<void> _checkNotificationPermission() async {
+    try {
+      final allowed = await (widget.notificationPermission?.call() ??
+          _deviceNotificationsAllowed());
+      if (mounted) setState(() => _notificationAllowed = allowed);
+    } catch (_) {
+      if (mounted) setState(() => _notificationAllowed = null);
+    }
+  }
+
+  Future<bool> _deviceNotificationsAllowed() async {
+    final status = await Permission.notification.status;
+    return status.isGranted || status.isProvisional;
+  }
+
+  Future<void> _openNotificationSettings() async {
+    final opened =
+        await (widget.openDeviceSettings?.call() ?? openAppSettings());
+    if (!opened && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('לא ניתן לפתוח את הגדרות המכשיר.')));
+    }
+  }
+
   Future<void> _loadProfile() async {
     setState(() => _loading = true);
+    final availabilityRevision = _availabilityRevision;
     try {
-      final profile = await RestApiService().getCurrentUserProfile();
+      final profile = await (widget.loadProfile?.call() ??
+          RestApiService().getCurrentUserProfile());
       if (!mounted) return;
+      final currentProfile =
+          _locationRepository.observeAvailabilityProfile(profile);
       setState(() {
         _nameController.text = profile['display_name'] as String? ?? '';
         _phoneController.text = profile['phone'] as String? ?? '';
+        if (availabilityRevision == _availabilityRevision &&
+            (currentProfile || profile['availability_revision'] == null)) {
+          _available = profile['is_available'] as bool?;
+        }
+        _loaded = true;
       });
     } catch (_) {
       if (mounted) {
@@ -46,6 +171,62 @@ class _SettingsScreenState extends State<SettingsScreen> {
       }
     } finally {
       if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _setAvailability(bool value) async {
+    _availabilityRevision++;
+    setState(() => _savingAvailability = true);
+    try {
+      if (!value) {
+        setState(() => _available = false);
+        await _locationRepository.requestUnavailable();
+        await _checkLocationPermission();
+        return;
+      }
+      if (!await _locationRepository.canEnableSharing()) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+            content: Text('יש לעדכן קודם את המוקד שהזמינות כובתה.'),
+          ));
+        }
+        return;
+      }
+      if (value) {
+        unawaited(_locationRepository.setSharingEnabled(true).then((_) {
+          if (mounted) _checkLocationPermission();
+        }).catchError((Object _) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+              content: Text(
+                  'לא ניתן להתחיל לשתף מיקום. בדקו את הרשאות המיקום ונסו שוב.'),
+            ));
+          }
+        }));
+      }
+      final profile = await _locationRepository.updateAvailability(value);
+      if (profile['is_available'] != value) {
+        throw StateError('Availability was not saved');
+      }
+      if (mounted) setState(() => _available = value);
+    } on AvailabilityConflictException catch (error) {
+      if (value) await _locationRepository.setSharingEnabled(false);
+      _locationRepository.observeAvailabilityProfile(error.profile);
+      if (mounted) {
+        setState(() => _available = error.profile['is_available'] as bool?);
+        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
+          content: Text('הזמינות השתנתה במכשיר אחר. בדקו את המצב ונסו שוב.'),
+        ));
+      }
+    } catch (_) {
+      if (value) await _locationRepository.setSharingEnabled(false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('לא ניתן לעדכן זמינות כרגע. נסו שוב.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _savingAvailability = false);
     }
   }
 
@@ -90,6 +271,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final pendingUnavailable = _locationRepository.hasPendingUnavailable;
+    final unavailableConflict = _locationRepository.hasUnavailableConflict;
+    final effectiveAvailability = pendingUnavailable ? false : _available;
     return Directionality(
       textDirection: TextDirection.rtl,
       child: RefreshIndicator(
@@ -98,15 +282,32 @@ class _SettingsScreenState extends State<SettingsScreen> {
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 104),
           children: [
+            if (_notificationAllowed == false)
+              ListTile(
+                leading: const Icon(Icons.notifications_off_outlined),
+                title: const Text('התראות כבויות במכשיר'),
+                subtitle: const Text(
+                    'ייתכן שלא תקבלו התראות על אירועים. פתחו את הגדרות המכשיר כדי להפעיל אותן.'),
+                onTap: _openNotificationSettings,
+              ),
             if (_loading)
               const Padding(
                   padding: EdgeInsets.all(48),
                   child: Center(child: CircularProgressIndicator()))
+            else if (!_loaded)
+              Center(
+                child: TextButton(
+                  onPressed: _loadProfile,
+                  child: const Text('לא ניתן לטעון את ההגדרות. נסו שוב.'),
+                ),
+              )
             else ...[
               _ProfileCard(
                   name: _displayName,
                   phone: _phoneController.text.trim(),
-                  initials: _initials),
+                  initials: _initials,
+                  available: effectiveAvailability,
+                  pendingUnavailable: pendingUnavailable),
               const SizedBox(height: 24),
               const _SectionTitle('פרטים אישיים'),
               const SizedBox(height: 10),
@@ -172,6 +373,80 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 ),
               ),
               const SizedBox(height: 24),
+              const _SectionTitle('זמינות לאירועים'),
+              _SettingsSurface(
+                child: SwitchListTile(
+                  title: const Text('זמין/ה לשיבוץ'),
+                  subtitle: Text(pendingUnavailable
+                      ? 'העדכון למוקד ממתין'
+                      : effectiveAvailability == null
+                          ? 'טרם הוגדרה זמינות'
+                          : effectiveAvailability
+                              ? 'המוקד רואה אותך כזמין/ה'
+                              : 'המוקד רואה אותך כלא זמין/ה'),
+                  value: effectiveAvailability ?? false,
+                  onChanged: _savingAvailability || pendingUnavailable
+                      ? null
+                      : _setAvailability,
+                ),
+              ),
+              if (pendingUnavailable)
+                ListTile(
+                  leading: const Icon(Icons.sync_problem),
+                  title: const Text('שיתוף המיקום הופסק במכשיר'),
+                  subtitle: Text(unavailableConflict
+                      ? 'הזמינות השתנתה במוקד או שלא ניתן לאמת אותה. יש לאשר מחדש את כיבוי הזמינות.'
+                      : 'עדכון הזמינות למוקד ממתין לחיבור. ייתכן שבמוקד עדיין רואים אותך כזמין/ה.'),
+                  trailing: TextButton(
+                    onPressed: _savingAvailability
+                        ? null
+                        : () async {
+                            setState(() => _savingAvailability = true);
+                            final synced = unavailableConflict
+                                ? await _locationRepository
+                                    .confirmPendingUnavailable()
+                                : await _locationRepository
+                                    .retryPendingUnavailable();
+                            if (!mounted) return;
+                            setState(() => _savingAvailability = false);
+                            if (!synced) {
+                              ScaffoldMessenger.of(this.context).showSnackBar(
+                                  const SnackBar(
+                                      content: Text(
+                                          'עדכון הזמינות עדיין ממתין לחיבור.')));
+                            }
+                          },
+                    child:
+                        Text(unavailableConflict ? 'אישור כיבוי' : 'נסו שוב'),
+                  ),
+                ),
+              if (effectiveAvailability == true &&
+                  !_checkingLocation &&
+                  _locationAllowed == false)
+                ListTile(
+                  leading: const Icon(Icons.location_disabled),
+                  title: const Text('המיקום אינו משותף'),
+                  subtitle: const Text(
+                      'יש להפעיל שירותי מיקום ולאשר הרשאת מיקום בהגדרות המכשיר.'),
+                  onTap: _openNotificationSettings,
+                ),
+              if (effectiveAvailability == true &&
+                  (_checkingLocation || _locationAllowed == null))
+                ListTile(
+                  leading: const Icon(Icons.location_searching),
+                  title: Text(_checkingLocation
+                      ? 'בודקים את הרשאות המיקום…'
+                      : 'לא ניתן לבדוק את הרשאות המיקום'),
+                  subtitle: const Text(
+                      'אין אישור שהמיקום משותף. בדקו את הגדרות המכשיר.'),
+                  onTap: _checkingLocation ? null : _openNotificationSettings,
+                ),
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 8),
+                child: Text(
+                    'כשהזמינות פעילה והרשאות המיקום מאפשרות זאת, האפליקציה מנסה לשתף מיקום גם ברקע ותופיע התראה. כיבוי הזמינות מפסיק את השיתוף.'),
+              ),
+              const SizedBox(height: 24),
               const _SectionTitle('התראות'),
               const SizedBox(height: 10),
               const _SettingsSurface(
@@ -181,7 +456,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         icon: Icons.notifications_none,
                         title: 'התראות דחיפה',
                         subtitle: 'מנוהלות לפי הרשאות המכשיר',
-                        trailing: _StatusChip('פעיל')),
+                        trailing:
+                            Icon(Icons.info_outline, color: Color(0xFF8A94A6))),
                     Divider(height: 1, color: Color(0xFFE7E8E2)),
                     _SettingsRow(
                         icon: Icons.volume_up_outlined,
@@ -201,7 +477,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     _SettingsRow(
                         icon: Icons.location_on_outlined,
                         title: 'שיתוף מיקום',
-                        subtitle: 'פעיל רק כאשר האפליקציה פתוחה',
+                        subtitle: 'תלוי בזמינות ובהרשאות המיקום',
                         trailing:
                             Icon(Icons.info_outline, color: Color(0xFF8A94A6))),
                     Divider(height: 1, color: Color(0xFFE7E8E2)),
@@ -243,10 +519,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
 class _ProfileCard extends StatelessWidget {
   const _ProfileCard(
-      {required this.name, required this.phone, required this.initials});
+      {required this.name,
+      required this.phone,
+      required this.initials,
+      required this.available,
+      required this.pendingUnavailable});
   final String name;
   final String phone;
   final String initials;
+  final bool? available;
+  final bool pendingUnavailable;
 
   @override
   Widget build(BuildContext context) => _SettingsSurface(
@@ -281,7 +563,16 @@ class _ProfileCard extends StatelessWidget {
                         style: const TextStyle(
                             color: Color(0xFF5A677D), fontSize: 13))
                   ])),
-              const _StatusChip('זמין'),
+              _StatusChip(
+                  pendingUnavailable
+                      ? 'ממתין לעדכון'
+                      : available == null
+                          ? 'לא הוגדר'
+                          : available!
+                              ? 'זמין'
+                              : 'לא זמין',
+                  pending: pendingUnavailable,
+                  available: available),
             ],
           ),
         ),
@@ -365,25 +656,46 @@ class _SettingsRow extends StatelessWidget {
 }
 
 class _StatusChip extends StatelessWidget {
-  const _StatusChip(this.text);
+  const _StatusChip(this.text,
+      {required this.pending, required this.available});
   final String text;
+  final bool pending;
+  final bool? available;
   @override
-  Widget build(BuildContext context) => Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-          color: const Color(0xFFE6F4EE),
-          borderRadius: BorderRadius.circular(20)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-            width: 7,
-            height: 7,
-            decoration: const BoxDecoration(
-                shape: BoxShape.circle, color: Color(0xFF128A5E))),
-        const SizedBox(width: 5),
-        Text(text,
-            style: const TextStyle(
-                color: Color(0xFF0E6F4C),
-                fontSize: 12,
-                fontWeight: FontWeight.bold))
-      ]));
+  Widget build(BuildContext context) {
+    final Color background;
+    final Color foreground;
+    final Color dot;
+    if (pending) {
+      background = const Color(0xFFFFF3D6);
+      foreground = const Color(0xFF805600);
+      dot = const Color(0xFF9A6700);
+    } else if (available == true) {
+      background = const Color(0xFFE6F4EE);
+      foreground = const Color(0xFF0E6F4C);
+      dot = const Color(0xFF128A5E);
+    } else if (available == false) {
+      background = const Color(0xFFF1F3F5);
+      foreground = const Color(0xFF49586B);
+      dot = const Color(0xFF64748B);
+    } else {
+      background = const Color(0xFFEAF1F8);
+      foreground = const Color(0xFF426987);
+      dot = const Color(0xFF5A7E9A);
+    }
+    return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+        decoration: BoxDecoration(
+            color: background, borderRadius: BorderRadius.circular(20)),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(shape: BoxShape.circle, color: dot)),
+          const SizedBox(width: 5),
+          Text(text,
+              style: TextStyle(
+                  color: foreground, fontSize: 12, fontWeight: FontWeight.bold))
+        ]));
+  }
 }

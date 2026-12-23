@@ -18,6 +18,6 @@ export default function Messages() {
       <ResourceState error={alertsResource.error} loading={alertsResource.loading} refreshing={alertsResource.refreshing} empty={alerts.length === 0} onRetry={() => void alertsResource.refresh()} loadingLabel="טוען אירועים…" emptyLabel="אין אירועים פעילים." />
       <div className="operational-chat__event-list">{alerts.map((alert) => <button type="button" key={alert.id} className={selectedId === alert.id ? 'active' : ''} onClick={() => setSelectedId(alert.id)}><MessageSquare size={18} /><span><strong>{alert.title}</strong><small>{alert.assignments.length} מוקצים · {alert.status}</small></span></button>)}</div>
     </aside>
-    {selected ? <GroupChat alert={selected} /> : <div className="operational-chat__placeholder">בחרו אירוע כדי לפתוח שיח מבצעי.</div>}
+    {selected ? <GroupChat key={selected.id} alert={selected} /> : <div className="operational-chat__placeholder">בחרו אירוע כדי לפתוח שיח מבצעי.</div>}
   </div>;
 }

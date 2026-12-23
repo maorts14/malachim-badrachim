@@ -1,0 +1,10 @@
+# Add this to the existing shared Caddyfile on the OVH VPS. The Caddy service
+# must also join the external Docker network named rescue-alert-edge.
+integration.roadangels.work {
+  encode zstd gzip
+  reverse_proxy rescue-alert-admin:80
+}
+
+livekit.integration.roadangels.work {
+  reverse_proxy rescue-alert-livekit:7880
+}

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:rescue_app/domain/services/api/rest_api_service.dart';
@@ -13,7 +15,8 @@ class PttTabScreen extends StatefulWidget {
   State<PttTabScreen> createState() => _PttTabScreenState();
 }
 
-class _PttTabScreenState extends State<PttTabScreen> {
+class _PttTabScreenState extends State<PttTabScreen>
+    with WidgetsBindingObserver {
   late final PttSession _session;
   List<_PttGroup> _groups = const [];
   _PttGroup? _selectedGroup;
@@ -21,35 +24,66 @@ class _PttTabScreenState extends State<PttTabScreen> {
   bool _loading = true;
   bool _connecting = false;
   bool _transmitting = false;
+  bool _pressActive = false;
+  bool _groupsLoading = false;
+  bool _wasConnected = false;
+  Timer? _membershipTimer;
 
   bool get _connected => _session.connected;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _session = widget.session ?? PttSession.live();
+    _wasConnected = _session.connected;
     _session.addListener(_onRoomChanged);
     _loadGroups();
+    _membershipTimer = Timer.periodic(const Duration(seconds: 30), (_) {
+      unawaited(_loadGroups());
+    });
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _membershipTimer?.cancel();
     _session.removeListener(_onRoomChanged);
     if (widget.session == null) _session.dispose();
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_loadGroups());
+    }
+    if (state != AppLifecycleState.resumed &&
+        (_pressActive || _session.transmitting)) {
+      unawaited(_stopTransmission());
+    }
+  }
+
   Future<void> _loadGroups() async {
+    if (_groupsLoading) return;
+    _groupsLoading = true;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
-      final groups = (await (widget.loadGroups ?? RestApiService().listGroups)())
-          .whereType<Map<String, dynamic>>()
-          .map(_PttGroup.fromJson)
-          .toList(growable: false);
+      final groups =
+          (await (widget.loadGroups ?? RestApiService().listGroups)())
+              .whereType<Map<String, dynamic>>()
+              .map(_PttGroup.fromJson)
+              .toList(growable: false);
       if (!mounted) return;
+      final selectedId = _selectedGroup?.id;
+      if (selectedId != null &&
+          !groups.any((group) => group.id == selectedId)) {
+        await _leaveRoom();
+        if (!mounted) return;
+      }
       setState(() {
         _groups = groups;
         _selectedGroup = groups.isEmpty
@@ -64,6 +98,7 @@ class _PttTabScreenState extends State<PttTabScreen> {
         setState(() => _error = 'לא ניתן לטעון את קבוצות הקשר כרגע.');
       }
     } finally {
+      _groupsLoading = false;
       if (mounted) setState(() => _loading = false);
     }
   }
@@ -94,6 +129,7 @@ class _PttTabScreenState extends State<PttTabScreen> {
   }
 
   Future<void> _leaveRoom() async {
+    _pressActive = false;
     await _session.leave();
     if (mounted) {
       setState(() {
@@ -103,22 +139,31 @@ class _PttTabScreenState extends State<PttTabScreen> {
   }
 
   void _onRoomChanged() {
-    if (mounted) setState(() {});
+    final disconnected = _wasConnected && !_session.connected;
+    _wasConnected = _session.connected;
+    if (mounted) {
+      setState(() {
+        if (!_session.connected) _transmitting = false;
+      });
+      if (disconnected) unawaited(_loadGroups());
+    }
   }
 
   Future<void> _startTransmission() async {
+    _pressActive = true;
     if (!_connected) {
       await _joinRoom();
       return;
     }
+    setState(() => _error = null);
     try {
       if (!await _session.startTransmission()) {
-        if (mounted) {
+        if (mounted && _pressActive) {
           setState(() => _error = 'נדרשת הרשאת מיקרופון כדי לשדר.');
         }
         return;
       }
-      if (mounted) setState(() => _transmitting = true);
+      if (mounted && _pressActive) setState(() => _transmitting = true);
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'לא ניתן להתחיל שידור כרגע. נסו שוב.');
@@ -127,9 +172,16 @@ class _PttTabScreenState extends State<PttTabScreen> {
   }
 
   Future<void> _stopTransmission() async {
-    if (!_transmitting) return;
-    await _session.stopTransmission();
-    if (mounted) setState(() => _transmitting = false);
+    _pressActive = false;
+    try {
+      await _session.stopTransmission();
+    } catch (_) {
+      if (mounted) {
+        setState(() => _error = 'לא ניתן לעצור את השידור. החיבור לקשר נסגר.');
+      }
+    } finally {
+      if (mounted) setState(() => _transmitting = false);
+    }
   }
 
   @override
@@ -176,12 +228,15 @@ class _PttTabScreenState extends State<PttTabScreen> {
                     groups: _groups,
                     selectedId: group?.id,
                     onSelected: (value) => _selectGroup(value)),
-              if (_error != null && _groups.isNotEmpty) ...[
-                const SizedBox(height: 12),
-                Text(_error!,
-                    textAlign: TextAlign.center,
-                    style: const TextStyle(color: Color(0xFFFFB4AB))),
-              ],
+              Visibility(
+                visible: _error != null && _groups.isNotEmpty,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(_error ?? '',
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(color: Color(0xFFFFB4AB))),
+                ),
+              ),
               const SizedBox(height: 36),
               if (group != null) ...[
                 _GroupPill(name: group.name),

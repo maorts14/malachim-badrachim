@@ -1,0 +1,7 @@
+# Group edit concurrency
+
+The dispatcher sends the last-read group `name` and `members` as `expected` when updating a group. While holding the group row lock, the backend compares that snapshot with the current group. A mismatch returns HTTP 409 without saving or attempting to disconnect anyone. The dispatcher refreshes the server state while preserving its draft, blocks another save, and asks the manager to load the updated data.
+
+The precondition is optional to preserve existing clients: legacy group updates without `expected` still work but do not have lost-update protection. The dashboard and backend changes must both be deployed to protect dashboard edits; a new dashboard against an older server cannot rely on this check, because that server may ignore `expected`. This does not alter LiveKit room membership or fix cached-token revocation.
+
+Local verification: two simultaneous PostgreSQL-backed update requests using the same snapshot produced one 200 and one 409, preserving the winning update and member. A local API check rejected a stale snapshot; browser tests covered a conflict preserving the draft and a deleted selection. On a sampled successful conditional group update, query capture showed six SELECTs and one UPDATE plus transaction control, the same counts as the sampled previous path. The name/member comparison uses the existing lock and member read; failure adds no write or disconnection.

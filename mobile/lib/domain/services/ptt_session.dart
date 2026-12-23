@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:rescue_app/domain/services/api/rest_api_service.dart';
@@ -53,62 +55,147 @@ class PttSession extends ChangeNotifier {
   final PttRoomClientFactory _roomFactory;
   PttRoomClient? _room;
   bool _transmitting = false;
+  bool _startingTransmission = false;
+  bool _stoppingTransmission = false;
+  int _transmissionGeneration = 0;
+  int _roomGeneration = 0;
+  bool _disposed = false;
 
   bool get connected => _room?.isConnected ?? false;
   bool get transmitting => _transmitting;
   List<String> get activeSpeakerNames => _room?.activeSpeakerNames ?? const [];
 
   Future<void> join(int groupId) async {
-    if (connected) return;
-    await leave();
+    if (connected || _disposed) return;
+    final generation = ++_roomGeneration;
+    await _closeRoom();
+    if (_disposed || generation != _roomGeneration) return;
     final room = _roomFactory.create();
+    var adopted = false;
     room.addListener(_onRoomChanged);
     try {
-      await room.connect(await _credentialsProvider.getCredentials(groupId));
+      final credentials = await _credentialsProvider.getCredentials(groupId);
+      if (_disposed || generation != _roomGeneration) return;
+      await room.connect(credentials);
+      if (_disposed || generation != _roomGeneration) return;
       await room.setMicrophoneEnabled(false);
+      if (_disposed || generation != _roomGeneration) return;
       _room = room;
-      notifyListeners();
-    } catch (_) {
-      room.removeListener(_onRoomChanged);
-      await room.disconnect();
-      await room.dispose();
-      rethrow;
+      adopted = true;
+      if (!_disposed) notifyListeners();
+    } finally {
+      if (!adopted) {
+        room.removeListener(_onRoomChanged);
+        try {
+          await room.disconnect();
+        } finally {
+          await room.dispose();
+        }
+      }
     }
   }
 
   Future<bool> startTransmission() async {
     final room = _room;
-    if (room == null || !room.isConnected) return false;
-    if (!await _microphonePermission.requestMicrophone()) return false;
-    await room.setMicrophoneEnabled(true);
-    _transmitting = true;
-    notifyListeners();
-    return true;
+    if (room == null ||
+        !room.isConnected ||
+        _startingTransmission ||
+        _stoppingTransmission) {
+      return false;
+    }
+    _startingTransmission = true;
+    final generation = ++_transmissionGeneration;
+    try {
+      if (!await _microphonePermission.requestMicrophone()) return false;
+      if (generation != _transmissionGeneration ||
+          _room != room ||
+          !room.isConnected) {
+        return false;
+      }
+      try {
+        await room.setMicrophoneEnabled(true);
+      } catch (_) {
+        if (_room == room) await leave();
+        rethrow;
+      }
+      if (generation != _transmissionGeneration ||
+          _room != room ||
+          !room.isConnected) {
+        if (_room == room) {
+          await _muteOrDisconnect(room);
+        }
+        return false;
+      }
+      _transmitting = true;
+      if (!_disposed) notifyListeners();
+      return true;
+    } finally {
+      _startingTransmission = false;
+    }
   }
 
   Future<void> stopTransmission() async {
-    if (!_transmitting) return;
-    await _room?.setMicrophoneEnabled(false);
-    _transmitting = false;
-    notifyListeners();
+    _transmissionGeneration++;
+    if (!_transmitting || _stoppingTransmission) return;
+    _stoppingTransmission = true;
+    try {
+      final room = _room;
+      if (room != null) await _muteOrDisconnect(room);
+    } finally {
+      _transmitting = false;
+      _stoppingTransmission = false;
+      if (!_disposed) notifyListeners();
+    }
+  }
+
+  Future<void> _muteOrDisconnect(PttRoomClient room) async {
+    try {
+      await room.setMicrophoneEnabled(false);
+    } catch (_) {
+      if (_room == room) await leave();
+      rethrow;
+    }
   }
 
   Future<void> leave() async {
+    _roomGeneration++;
+    await _closeRoom();
+  }
+
+  Future<void> _closeRoom() async {
+    _transmissionGeneration++;
     final room = _room;
     _room = null;
     _transmitting = false;
     if (room != null) {
       room.removeListener(_onRoomChanged);
-      await room.disconnect();
-      await room.dispose();
+      try {
+        await room.disconnect();
+      } finally {
+        await room.dispose();
+      }
     }
-    notifyListeners();
+    if (!_disposed) notifyListeners();
   }
 
-  void _onRoomChanged() => notifyListeners();
+  void _onRoomChanged() {
+    if (!connected) {
+      _transmissionGeneration++;
+      if (_transmitting && !_stoppingTransmission) {
+        // The SDK can restore a published track after reconnecting. Mute it
+        // now even if the gesture's release event is lost during the outage.
+        unawaited(stopTransmission().catchError((Object _) {}));
+      }
+      _transmitting = false;
+    }
+    if (!_disposed) notifyListeners();
+  }
 
   @override
   void dispose() {
+    _disposed = true;
+    _roomGeneration++;
+    _transmissionGeneration++;
     final room = _room;
     _room = null;
     if (room != null) {
@@ -155,7 +242,8 @@ class _LiveKitRoomClient implements PttRoomClient {
 
   @override
   List<String> get activeSpeakerNames => _room.activeSpeakers
-      .where((participant) => participant.identity != _room.localParticipant?.identity)
+      .where((participant) =>
+          participant.identity != _room.localParticipant?.identity)
       .map((participant) => participant.name)
       .toList(growable: false);
 

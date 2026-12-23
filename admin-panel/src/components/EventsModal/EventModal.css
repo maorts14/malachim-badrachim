@@ -11,6 +11,8 @@
 
 .modal {
   width: 1100px;
+  max-width: 96vw;
+  max-height: 95vh;
   background: var(--bg);
   border-radius: 12px;
   overflow: hidden;
@@ -45,11 +47,14 @@
 .modal-body {
   display: flex;
   height: 500px;
+  min-height: 0;
+  overflow: auto;
 }
 
 /* MAP */
 .map-container {
   flex: 2;
+  min-height: 250px;
   border-left: 1px solid var(--border);
 }
 
@@ -67,6 +72,8 @@
 /* FORM */
 .form-container {
   flex: 1;
+  min-height: 0;
+  overflow-y: auto;
   padding: 25px;
   display: flex;
   flex-direction: column;
@@ -97,6 +104,14 @@ textarea {
   display: flex;
   gap: 8px;
 }
+
+.address-search-row { display: flex; gap: 8px; }
+.address-search-row input { min-width: 0; }
+.address-results { flex: 0 0 auto; list-style: none; margin: -4px 0 0; padding: 0; max-height: 150px; overflow-y: auto; border: 1px solid var(--border); border-radius: 6px; }
+.address-results button { width: 100%; border: 0; border-bottom: 1px solid var(--border); background: var(--bg); color: var(--text); cursor: pointer; display: flex; flex-direction: column; gap: 2px; padding: 8px; text-align: right; }
+.address-results button span { color: var(--text); opacity: .72; font-size: .88em; }
+.address-results li:last-child button { border-bottom: 0; }
+.address-attribution { color: var(--text); opacity: .65; }
 
 .add-address {
   border: none;
@@ -138,4 +153,16 @@ textarea {
   background: var(--bg);
   border: 1px solid var(--border);
   border-radius: 6px;
+}
+
+@media (max-width: 700px) {
+  .modal-body {
+    flex-direction: column;
+    height: auto;
+  }
+
+  .map-container {
+    flex: none;
+    height: 250px;
+  }
 }

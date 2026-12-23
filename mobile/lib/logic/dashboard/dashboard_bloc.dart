@@ -35,7 +35,7 @@ class DashboardBloc extends Bloc<DashboardEvent, DashboardState> {
     DashboardUploadLocationRequested event,
     Emitter<DashboardState> emit,
   ) async {
-    await _locationRepository.startTracking();
+    await _locationRepository.refreshAvailability();
     emit(state.copyWith(status: 'Location uploaded'));
   }
 }

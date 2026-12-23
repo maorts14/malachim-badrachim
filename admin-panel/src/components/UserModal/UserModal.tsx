@@ -1,6 +1,7 @@
-import type { FC } from "react";
+import { useState, type FC } from "react";
 import { X } from "lucide-react";
 import type { User } from "../../types/types";
+import { useAuth } from "../../context/AuthContext";
 import "./UserModal.css";
 
 type Props = {
@@ -10,7 +11,22 @@ type Props = {
 };
 
 const UserModal: FC<Props> = ({ open, onClose, user }) => {
+  const { logout } = useAuth();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
+
   if (!open || !user) return null;
+
+  const handleLogout = async () => {
+    setLogoutError(false);
+    setLoggingOut(true);
+    try {
+      await logout();
+    } catch {
+      setLogoutError(true);
+      setLoggingOut(false);
+    }
+  };
 
   return (
     <div className="user-modal-overlay" onClick={onClose}>
@@ -60,12 +76,18 @@ const UserModal: FC<Props> = ({ open, onClose, user }) => {
               <span className="user-detail-value">{user.info}</span>
             </div>
           )}
+          {logoutError && (
+            <div role="alert">לא ניתן להתנתק. בדקו את החיבור ונסו שוב.</div>
+          )}
         </div>
 
         {/* FOOTER */}
         <div className="user-modal-footer">
           <button type="button" className="btn-secondary" onClick={onClose}>
             סגור
+          </button>
+          <button type="button" className="btn-secondary" onClick={handleLogout} disabled={loggingOut}>
+            {loggingOut ? "מתנתק..." : "התנתקות"}
           </button>
         </div>
       </div>

@@ -1,15 +1,30 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:geolocator/geolocator.dart' as geo;
 
 import '../domain/services/api/rest_api_service.dart';
 import '../models/alert_message.dart';
+import 'incident_chat_screen.dart';
 
 typedef EventLoader = Future<AlertMessage> Function(int eventId);
+typedef EventResponder = Future<AlertMessage> Function(
+    int eventId, String response);
+typedef CurrentPositionLoader = Future<geo.Position?> Function();
 
 class EventDetailScreen extends StatefulWidget {
-  const EventDetailScreen({super.key, required this.event});
+  const EventDetailScreen(
+      {super.key,
+      required this.event,
+      this.loadEvent,
+      this.respondToEvent,
+      this.loadCurrentPosition});
 
   final AlertMessage event;
+  final EventLoader? loadEvent;
+  final EventResponder? respondToEvent;
+  final CurrentPositionLoader? loadCurrentPosition;
 
   @override
   State<EventDetailScreen> createState() => _EventDetailScreenState();
@@ -39,6 +54,14 @@ class _EventDetailLoaderScreenState extends State<EventDetailLoaderScreen> {
     _event = _loadEvent();
   }
 
+  @override
+  void didUpdateWidget(covariant EventDetailLoaderScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.eventId != widget.eventId) {
+      _event = _loadEvent();
+    }
+  }
+
   Future<AlertMessage> _loadEvent() async {
     if (widget.loadEvent != null) return widget.loadEvent!(widget.eventId);
     final data = await RestApiService().getAlert(widget.eventId);
@@ -50,14 +73,32 @@ class _EventDetailLoaderScreenState extends State<EventDetailLoaderScreen> {
     return FutureBuilder<AlertMessage>(
       future: _event,
       builder: (context, snapshot) {
-        if (snapshot.hasData) return EventDetailScreen(event: snapshot.data!);
+        if (snapshot.connectionState != ConnectionState.done) {
+          return const Scaffold(
+            backgroundColor: Color(0xfff6f7f4),
+            body: Center(child: CircularProgressIndicator()),
+          );
+        }
+        if (snapshot.hasData) {
+          return EventDetailScreen(
+              event: snapshot.data!, loadEvent: widget.loadEvent);
+        }
         if (snapshot.hasError) {
           return Scaffold(
             backgroundColor: const Color(0xfff6f7f4),
             body: Center(
-              child: TextButton(
-                onPressed: () => setState(() => _event = _loadEvent()),
-                child: const Text('לא ניתן לטעון את האירוע. נסו שוב'),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextButton(
+                    onPressed: () => setState(() => _event = _loadEvent()),
+                    child: const Text('לא ניתן לטעון את האירוע. נסו שוב'),
+                  ),
+                  TextButton(
+                    onPressed: () => Navigator.of(context).maybePop(),
+                    child: const Text('חזרה לאירועים'),
+                  ),
+                ],
               ),
             ),
           );
@@ -71,29 +112,133 @@ class _EventDetailLoaderScreenState extends State<EventDetailLoaderScreen> {
   }
 }
 
-class _EventDetailScreenState extends State<EventDetailScreen> {
+class _EventDetailScreenState extends State<EventDetailScreen>
+    with WidgetsBindingObserver {
   late AlertMessage _event;
   bool _sending = false;
+  bool _refreshing = false;
+  bool _refreshPending = false;
+  bool _refreshFailed = false;
+  int _revision = 0;
+  double? _distanceMeters;
+  bool _loadingDistance = true;
+  Timer? _refreshTimer;
+  Timer? _distanceTimeout;
 
   @override
   void initState() {
     super.initState();
     _event = widget.event;
+    WidgetsBinding.instance.addObserver(this);
+    unawaited(_loadDistance());
+    _refreshTimer = Timer.periodic(
+        const Duration(seconds: 10), (_) => unawaited(_refresh()));
+  }
+
+  Future<void> _loadDistance() async {
+    try {
+      final position = await _loadCurrentPosition();
+      if (!mounted) return;
+      setState(() {
+        _distanceMeters = position == null
+            ? null
+            : geo.Geolocator.distanceBetween(
+                position.latitude,
+                position.longitude,
+                _event.latitude,
+                _event.longitude,
+              );
+        _loadingDistance = false;
+      });
+    } catch (_) {
+      if (mounted) setState(() => _loadingDistance = false);
+    }
+  }
+
+  Future<geo.Position?> _loadCurrentPosition() {
+    final position = widget.loadCurrentPosition?.call() ??
+        geo.Geolocator.getCurrentPosition(
+          locationSettings:
+              const geo.LocationSettings(accuracy: geo.LocationAccuracy.high),
+        );
+    final timeout = Completer<geo.Position?>();
+    late final Timer timer;
+    timer = Timer(const Duration(seconds: 15), () => timeout.complete(null));
+    _distanceTimeout = timer;
+    return Future.any([position, timeout.future]).whenComplete(() {
+      timer.cancel();
+      if (identical(_distanceTimeout, timer)) _distanceTimeout = null;
+    });
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _refreshTimer?.cancel();
+    _distanceTimeout?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_refresh());
+  }
+
+  Future<void> _refresh() async {
+    if (_refreshing) {
+      _refreshPending = true;
+      return;
+    }
+    if (_sending) return;
+    _refreshing = true;
+    final revision = _revision;
+    try {
+      final updated = await (widget.loadEvent?.call(_event.id) ??
+              RestApiService().getAlert(_event.id).then(AlertMessage.fromJson))
+          .timeout(const Duration(seconds: 20));
+      if (mounted && revision == _revision) {
+        setState(() {
+          _event = updated;
+          _refreshFailed = false;
+        });
+      }
+    } on AlertNotFoundException {
+      if (mounted && revision == _revision) {
+        setState(
+            () => _refreshFailed = _event.myAssignmentStatus != 'DECLINED');
+      }
+    } catch (_) {
+      if (mounted && revision == _revision) {
+        setState(() => _refreshFailed = true);
+      }
+    } finally {
+      _refreshing = false;
+      if (_refreshPending && mounted) {
+        _refreshPending = false;
+        unawaited(_refresh());
+      }
+    }
   }
 
   Future<void> _respond(String response) async {
     if (_sending) return;
+    _revision++;
     setState(() => _sending = true);
     try {
-      final updated = await RestApiService().respondToAlert(
-        id: _event.id,
-        response: response,
-      );
+      final updated = await (widget.respondToEvent?.call(_event.id, response) ??
+          RestApiService().respondToAlert(
+            id: _event.id,
+            response: response,
+          ));
       if (!mounted) return;
       setState(() => _event = updated);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(response == 'accept' ? 'התגובה נשלחה' : 'האירוע נדחה'),
+          content: Text(response == 'accept'
+              ? 'התגובה נשלחה'
+              : response == 'arrive'
+                  ? 'ההגעה דווחה'
+                  : 'האירוע נדחה'),
           behavior: SnackBarBehavior.floating,
         ),
       );
@@ -106,26 +251,36 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
         ),
       );
     } finally {
-      if (mounted) setState(() => _sending = false);
+      if (mounted) {
+        setState(() => _sending = false);
+        unawaited(_refresh());
+      }
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final status = _event.status.toLowerCase();
-    final canRespond = status == 'open' || status == 'dispatched';
-    final isAccepted = status == 'accepted' || status == 'in_progress';
+    final assignment = _event.myAssignmentStatus;
+    final isClosed = status == 'resolved' || status == 'cancelled';
+    final canRespond = !isClosed && !_refreshFailed && assignment == 'PENDING';
+    final isAccepted = !isClosed && !_refreshFailed && assignment == 'ACCEPTED';
 
     return Directionality(
       textDirection: TextDirection.rtl,
       child: Scaffold(
         backgroundColor: const Color(0xfff6f7f4),
-        body: Column(
+        body: ListView(
           children: [
             _DetailHeader(event: _event),
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+            if (_refreshFailed)
+              TextButton(
+                  onPressed: _refresh,
+                  child: const Text('לא ניתן לעדכן את מצב האירוע. נסו שוב.')),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 18, 16, 28),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   if (_isUrgent(_event) && canRespond) ...[
                     const _UrgentNotice(),
@@ -133,11 +288,25 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   ],
                   const _SectionLabel('מיקום'),
                   const SizedBox(height: 9),
-                  _LocationCard(event: _event),
+                  _LocationCard(
+                    event: _event,
+                    distanceMeters: _distanceMeters,
+                    loadingDistance: _loadingDistance,
+                  ),
                   const SizedBox(height: 22),
                   const _SectionLabel('פרטי האירוע'),
                   const SizedBox(height: 9),
                   _DetailCard(event: _event),
+                  const SizedBox(height: 16),
+                  OutlinedButton.icon(
+                    onPressed: () =>
+                        Navigator.of(context).push(MaterialPageRoute<void>(
+                      builder: (_) => IncidentChatScreen(
+                          eventId: _event.id, eventTitle: _event.title),
+                    )),
+                    icon: const Icon(Icons.forum_outlined),
+                    label: const Text('שיח האירוע'),
+                  ),
                   if (_event.description.trim().isNotEmpty) ...[
                     const SizedBox(height: 22),
                     const _SectionLabel('הערות מהמוקד'),
@@ -198,7 +367,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                         )
                       : FilledButton(
                           onPressed: null,
-                          child: Text(_statusLabel(_event.status)),
+                          child: Text(assignment == 'DECLINED'
+                              ? 'סירבת לאירוע'
+                              : !isClosed && assignment == 'ARRIVED'
+                                  ? 'ההגעה דווחה'
+                                  : _statusLabel(_event.status)),
                         ),
             ),
           ),
@@ -345,8 +518,14 @@ class _SectionLabel extends StatelessWidget {
 }
 
 class _LocationCard extends StatelessWidget {
-  const _LocationCard({required this.event});
+  const _LocationCard({
+    required this.event,
+    required this.distanceMeters,
+    required this.loadingDistance,
+  });
   final AlertMessage event;
+  final double? distanceMeters;
+  final bool loadingDistance;
 
   @override
   Widget build(BuildContext context) => Container(
@@ -354,13 +533,6 @@ class _LocationCard extends StatelessWidget {
         decoration: _cardDecoration,
         child: Column(
           children: [
-            Container(
-              height: 126,
-              color: const Color(0xffdcefdc),
-              alignment: Alignment.center,
-              child: const Icon(Icons.location_on_rounded,
-                  color: Color(0xffdc4451), size: 42),
-            ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               child: Column(
@@ -368,13 +540,22 @@ class _LocationCard extends StatelessWidget {
                   _locationRow(
                       Icons.location_on_outlined,
                       event.location.trim().isEmpty
-                          ? 'מיקום לא צוין'
+                          ? 'כתובת לא צוינה'
                           : event.location),
                   const SizedBox(height: 10),
                   _locationRow(
                     Icons.my_location_rounded,
                     '${event.latitude.toStringAsFixed(5)}, ${event.longitude.toStringAsFixed(5)}',
                     textDirection: TextDirection.ltr,
+                  ),
+                  const SizedBox(height: 10),
+                  _locationRow(
+                    Icons.route_outlined,
+                    loadingDistance
+                        ? 'מחשב מרחק ממך...'
+                        : distanceMeters == null
+                            ? 'המרחק ממך אינו זמין'
+                            : 'מרחק ממך: ${_distanceLabel(distanceMeters!)}',
                   ),
                 ],
               ),
@@ -401,6 +582,11 @@ class _LocationCard extends StatelessWidget {
                       const TextStyle(color: Color(0xff344258), fontSize: 14))),
         ],
       );
+}
+
+String _distanceLabel(double meters) {
+  if (meters < 1000) return '${meters.round()} מ׳';
+  return '${(meters / 1000).toStringAsFixed(1)} ק״מ';
 }
 
 class _DetailCard extends StatelessWidget {
@@ -531,6 +717,8 @@ String _statusLabel(String status) {
       return 'בביצוע';
     case 'resolved':
       return 'טופל';
+    case 'cancelled':
+      return 'בוטל';
     case 'closed':
       return 'סגור';
     default:

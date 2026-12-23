@@ -26,7 +26,7 @@ Built as an <strong>MIT open-source project</strong> for Malachim Badrachim (מ�
 <h2>🚨 Overview</h2>
 
 <p>
-When an incident occurs, the system identifies nearby available volunteers and alerts them in real time so they can respond quickly and efficiently.
+When an incident occurs, the dispatcher can review volunteers by their last reported distance and self-reported availability, then select whom to alert.
 </p>
 
 <hr>
@@ -37,7 +37,7 @@ When an incident occurs, the system identifies nearby available volunteers and a
   <li>Volunteer registration and availability status</li>
   <li>Real-time or recent location tracking</li>
   <li>Incident creation by dispatcher/admin</li>
-  <li>Radius-based volunteer matching</li>
+  <li>Distance and availability filters for dispatcher-selected volunteers</li>
   <li>Push notifications to nearby responders</li>
   <li>Accept / decline response flow</li>
   <li>Responder tracking and coordination</li>
@@ -49,8 +49,8 @@ When an incident occurs, the system identifies nearby available volunteers and a
 
 <ol>
   <li>A dispatcher creates an alert with a location</li>
-  <li>The system finds nearby available volunteers</li>
-  <li>Notifications are sent in real time</li>
+  <li>The dispatcher reviews nearby volunteers and selects responders</li>
+  <li>Notifications are sent to selected responders</li>
   <li>Volunteers can accept or decline the alert</li>
   <li>Responders are tracked and coordinated by the system</li>
 </ol>
@@ -118,6 +118,23 @@ for the one-time local configuration, status, shutdown, reset, and mobile-app
 commands.
 </p>
 
+<h3>Local dispatcher login</h3>
+
+<p>
+For the bundled local development database, sign in to the dispatcher panel at
+<code>http://localhost:5173</code> with:
+</p>
+
+<ul>
+  <li><strong>Email:</strong> <code>qa_dispatcher@example.test</code></li>
+  <li><strong>Password:</strong> <code>QaDispatcher2026!</code></li>
+</ul>
+
+<p>
+These are local test credentials only. They must never be deployed to an
+integration or production environment.
+</p>
+
 <h3>Run Migrations</h3>
 
 <p>The container entrypoint already runs <code>migrate</code> and <code>collectstatic</code> on every start. To run them by hand:</p>
@@ -175,6 +192,18 @@ nginx serves the built panel in production.</p>
 <h2>🚢 Production Deployment</h2>
 
 <p>
+The mobile session migration requires existing mobile users to sign in again;
+previously issued mobile JWTs do not contain a revocable session identifier.
+After deployment, schedule <code>python manage.py prune_mobile_sessions</code>
+to delete expired session records. Online logout revokes all application JWTs
+issued for that login. Offline logout keeps the old refresh token in platform
+secure storage until the app can submit a revocation; the server cannot revoke
+it while the device is disconnected. The app retries on launch, resume,
+connectivity changes, and periodically while it runs. Voice credentials already
+issued by LiveKit are separate.
+</p>
+
+<p>
 The stack runs on <code>debian01</code> under <code>/srv/rescue-alert-system</code>. Host nginx (port 80, TLS terminated at Cloudflare) proxies <code>/api/</code> and <code>/admin/</code> to <code>127.0.0.1:8004</code> and serves the built admin panel from <code>admin-panel/dist</code>.
 </p>
 
@@ -185,6 +214,30 @@ Live push-to-talk is a separate self-hosted LiveKit service. Configure its publi
 environment. Django only issues 15-minute, group-scoped room tokens; it does
 not store or replay PTT audio. See <a href="DEVELOPMENT.md">DEVELOPMENT.md</a>
 for local development.
+</p>
+
+<p>
+Set <code>LIVEKIT_INTERNAL_URL</code> to a LiveKit API address reachable from
+the backend when the public URL is not reachable there. Configure the LiveKit
+server with <code>room.auto_create: false</code> (as in
+<code>livekit.local.yaml</code>); the backend explicitly creates the current
+room before issuing a token. This setting is required on every LiveKit server
+for rooms retired by account or role changes to stay closed. Removing a group
+member keeps the room open for everyone else and attempts to disconnect the
+removed member after saving the change. This attempt is best effort; a removed
+member can reconnect with an unexpired cached voice token, and cannot obtain a
+new token unless authorized again. Issuing a token requires the backend to reach
+LiveKit; a group membership change can succeed if LiveKit is unavailable.
+Demoting or deleting a dispatcher profile through the profile API also retires
+rooms that the dispatcher could access only because of their role. These changes
+can take longer when many rooms are affected, and may disconnect participants
+even if a later room operation fails and the database change is rolled back.
+Django admin account deactivation and deletion also retire the affected rooms,
+including for bulk deletion. Direct database changes to accounts, roles, or
+memberships do not run this workflow and must not be used to revoke voice access.
+Run <code>python manage.py check_voice_security</code> from the backend
+environment to check the configured LiveKit endpoint; see
+<a href="DEVELOPMENT.md">DEVELOPMENT.md</a> for public endpoint checks and limits.
 </p>
 
 <pre>

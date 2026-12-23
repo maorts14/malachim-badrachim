@@ -1,17 +1,13 @@
 import 'dart:io';
 
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:rescue_app/managers/storage_manager.dart';
 
 class DeviceService {
   final _plugin = DeviceInfoPlugin();
 
   Future<String> getDeviceId() async {
-    if (Platform.isAndroid) {
-      return (await _plugin.androidInfo).id;
-    } else if (Platform.isIOS) {
-      return (await _plugin.iosInfo).identifierForVendor ?? 'unknown';
-    }
-    return 'unknown';
+    return (await StorageManager.instance.getUUID())!;
   }
 
   String getPlatform() => Platform.operatingSystem;

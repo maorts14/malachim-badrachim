@@ -1,25 +1,11 @@
-import { useEffect, useState } from "react";
+import { setTheme, useTheme } from "./useTheme";
 import "./Theme.css";
 
 const Theme: React.FC = () => {
-  // Initialize theme from localStorage or default to light
-  const [theme, setTheme] = useState<"light" | "dark">(
-    (localStorage.getItem("theme") as "light" | "dark") || "light"
-  );
-
-  // Apply theme to document root whenever it changes
-  useEffect(() => {
-    document.documentElement.setAttribute("data-theme", theme);
-    localStorage.setItem("theme", theme);
-  }, [theme]);
-
-  // Toggle between light and dark
-  const toggleTheme = () => {
-    setTheme(theme === "light" ? "dark" : "light");
-  };
+  const theme = useTheme();
 
   return (
-    <button onClick={toggleTheme} className="theme-switcher">
+    <button type="button" aria-label={theme === "light" ? "עבור לעיצוב כהה" : "עבור לעיצוב בהיר"} onClick={() => setTheme(theme === "light" ? "dark" : "light")} className="theme-switcher">
       {theme === "light" ? "🌙" : "☀️"}
     </button>
   );

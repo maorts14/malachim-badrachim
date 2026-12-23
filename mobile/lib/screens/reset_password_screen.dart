@@ -1,14 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:rescue_app/domain/services/api/rest_api_service.dart';
+import 'package:rescue_app/domain/services/api/rest_api_models.dart';
 import 'package:rescue_app/presentation/router/app_router.dart';
+
+typedef ResetPasswordAction = Future<void> Function(
+    String uid, String token, String password);
 
 class ResetPasswordScreen extends StatefulWidget {
   const ResetPasswordScreen(
-      {super.key, required this.uid, required this.token});
+      {super.key, required this.uid, required this.token, this.resetPassword});
 
   final String uid;
   final String token;
+  final ResetPasswordAction? resetPassword;
 
   @override
   State<ResetPasswordScreen> createState() => _ResetPasswordScreenState();
@@ -35,16 +40,26 @@ class _ResetPasswordScreenState extends State<ResetPasswordScreen> {
       _error = null;
     });
     try {
-      await RestApiService().confirmPasswordReset(
-          uid: widget.uid,
-          token: widget.token,
-          password: _passwordController.text);
+      if (widget.resetPassword != null) {
+        await widget.resetPassword!(
+            widget.uid, widget.token, _passwordController.text);
+      } else {
+        await RestApiService().confirmPasswordReset(
+            uid: widget.uid,
+            token: widget.token,
+            password: _passwordController.text);
+      }
       if (mounted) {
         context.go(AppRoutePaths.signIn);
       }
-    } catch (_) {
+    } on InvalidResetLinkException {
       if (mounted) {
         setState(() => _error = 'קישור האיפוס אינו תקין או שפג תוקפו.');
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() =>
+            _error = 'לא ניתן לעדכן את הסיסמה כרגע. בדקו את החיבור ונסו שוב.');
       }
     } finally {
       if (mounted) {

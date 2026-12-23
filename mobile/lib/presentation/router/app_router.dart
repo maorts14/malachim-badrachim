@@ -33,6 +33,15 @@ GoRouter createAppRouter({
           path: AppRoutePaths.home,
           builder: (context, state) =>
               homeBuilder?.call(context) ?? const HomeScreen(),
+          routes: [
+            GoRoute(
+              path: 'events/:id',
+              builder: (context, state) => EventDetailLoaderScreen(
+                eventId: int.parse(state.pathParameters['id']!),
+                loadEvent: loadEvent,
+              ),
+            ),
+          ],
         ),
         GoRoute(
           path: AppRoutePaths.signIn,
@@ -51,13 +60,6 @@ GoRouter createAppRouter({
           builder: (context, state) => ResetPasswordScreen(
             uid: state.pathParameters['uid']!,
             token: state.pathParameters['token']!,
-          ),
-        ),
-        GoRoute(
-          path: AppRoutePaths.eventDetailsPattern,
-          builder: (context, state) => EventDetailLoaderScreen(
-            eventId: int.parse(state.pathParameters['id']!),
-            loadEvent: loadEvent,
           ),
         ),
       ],

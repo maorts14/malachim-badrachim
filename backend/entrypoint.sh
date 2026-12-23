@@ -16,13 +16,10 @@ echo "Database ready."
 
 python manage.py migrate --noinput
 
-# gunicorn does not serve static files the way runserver did; whitenoise serves
+# Daphne does not serve static files the way runserver did; WhiteNoise serves
 # them from STATIC_ROOT, which this populates (needed for the Django admin CSS).
 python manage.py collectstatic --noinput
 
-exec gunicorn config.wsgi:application \
-  --bind 0.0.0.0:8000 \
-  --workers 3 \
-  --timeout 120 \
-  --access-logfile - \
-  --error-logfile -
+# The application exposes authenticated WebSockets under /ws/.  Daphne serves
+# both HTTP and ASGI WebSockets; gunicorn's WSGI worker cannot do that.
+exec daphne -b 0.0.0.0 -p 8000 config.asgi:application

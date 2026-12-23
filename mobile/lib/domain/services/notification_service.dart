@@ -1,19 +1,16 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:rescue_app/domain/services/api/rest_api_service.dart';
-import 'package:rescue_app/firebase_options.dart';
 import 'deeplink_service.dart';
 import 'device_service.dart';
+import 'notification_registration_retry.dart';
 
 @pragma('vm:entry-point')
-Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {
-  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
-}
+Future<void> firebaseMessagingBackgroundHandler(RemoteMessage message) async {}
 
 const _androidChannel = AndroidNotificationChannel(
   'rescue_alerts',
@@ -29,17 +26,37 @@ class NotificationService {
     required DeviceService deviceService,
   })  : _deepLinkService = deepLinkService,
         _apiClient = apiClient,
-        _deviceService = deviceService;
+        _deviceService = deviceService {
+    _registrationRetry = NotificationRegistrationRetry(registerCurrentToken);
+  }
 
   final DeepLinkService _deepLinkService;
   final RestApiService _apiClient;
   final DeviceService _deviceService;
+  late final NotificationRegistrationRetry _registrationRetry;
 
   final _localNotifications = FlutterLocalNotificationsPlugin();
   StreamSubscription<RemoteMessage>? _foregroundSub;
+  StreamSubscription<RemoteMessage>? _openedSub;
   StreamSubscription<String>? _tokenRefreshSub;
+  Future<void>? _initialization;
+  bool _initialized = false;
+  bool _disposed = false;
 
   Future<void> initialize() async {
+    if (_initialized) return;
+    final existing = _initialization;
+    if (existing != null) return existing;
+    final attempt = _initialize();
+    _initialization = attempt;
+    try {
+      await attempt;
+    } finally {
+      _initialization = null;
+    }
+  }
+
+  Future<void> _initialize() async {
     FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
     await _initLocalNotifications();
 
@@ -50,33 +67,47 @@ class NotificationService {
       sound: true,
     );
 
-    _tokenRefreshSub = messaging.onTokenRefresh.listen(_registerToken);
-    _foregroundSub = FirebaseMessaging.onMessage.listen(
+    if (_disposed) throw StateError('Notification service disposed.');
+
+    _tokenRefreshSub ??=
+        messaging.onTokenRefresh.listen((_) => _registrationRetry.retryNow());
+    _foregroundSub ??= FirebaseMessaging.onMessage.listen(
       _handleForegroundMessage,
     );
-    FirebaseMessaging.onMessageOpenedApp.listen(_handleRemoteMessage);
-
+    _openedSub ??=
+        FirebaseMessaging.onMessageOpenedApp.listen(_handleRemoteMessage);
     final initialMessage = await messaging.getInitialMessage();
+    if (_disposed) throw StateError('Notification service disposed.');
     if (initialMessage != null) {
       _handleRemoteMessage(initialMessage);
     }
-
-    await registerCurrentToken();
+    _initialized = true;
   }
 
+  void setAuthenticated(bool authenticated) {
+    if (authenticated) {
+      _registrationRetry.start();
+    } else {
+      _registrationRetry.stop();
+    }
+  }
+
+  void retryRegistration() => _registrationRetry.retryNow();
+
   Future<void> registerCurrentToken() async {
+    final generation = _apiClient.sessionGeneration;
+    await initialize();
     if (Platform.isIOS) {
       await _waitForApnsToken();
     }
 
     final token = await FirebaseMessaging.instance.getToken();
     if (token != null) {
-      await _registerToken(token);
+      await _registerToken(token, generation);
       return;
     }
 
-    debugPrint(
-        'FCM token not available yet; will register when Firebase refreshes it.');
+    throw StateError('FCM token is not available yet.');
   }
 
   Future<void> _waitForApnsToken() async {
@@ -87,7 +118,7 @@ class NotificationService {
     for (int i = 0; i < 10; i++) {
       final apnsToken = await FirebaseMessaging.instance.getAPNSToken();
       if (apnsToken != null) {
-        debugPrint('APNS token: $apnsToken');
+        debugPrint('APNS token available.');
         return;
       }
 
@@ -131,18 +162,14 @@ class NotificationService {
     }
   }
 
-  Future<void> _registerToken(String token) async {
-    if (!await _apiClient.checkDioHeaders()) return;
-    try {
-      await _apiClient.registerDevice(
-        pushToken: token,
-        deviceId: await _deviceService.getDeviceId(),
-        platform: _deviceService.getPlatform(),
-        deviceModel: await _deviceService.getDeviceModel(),
-      );
-    } catch (e) {
-      debugPrint('Device registration failed: $e');
-    }
+  Future<void> _registerToken(String token, int generation) async {
+    await _apiClient.registerDevice(
+      pushToken: token,
+      deviceId: await _deviceService.getDeviceId(),
+      platform: _deviceService.getPlatform(),
+      deviceModel: await _deviceService.getDeviceModel(),
+      capturedSessionGeneration: generation,
+    );
   }
 
   void _handleForegroundMessage(RemoteMessage message) {
@@ -180,7 +207,10 @@ class NotificationService {
   }
 
   Future<void> dispose() async {
+    _disposed = true;
+    _registrationRetry.stop();
     await _foregroundSub?.cancel();
+    await _openedSub?.cancel();
     await _tokenRefreshSub?.cancel();
   }
 }

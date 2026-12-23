@@ -24,21 +24,26 @@ export function useDashboardResource<T>(load: () => Promise<T>): DashboardResour
   const dataRef = useRef<T | undefined>(undefined);
   const mountedRef = useRef(true);
   const requestIdRef = useRef(0);
+  const revisionRef = useRef(0);
 
-  useEffect(() => () => { mountedRef.current = false; }, []);
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => { mountedRef.current = false; };
+  }, []);
 
   const refresh = useCallback(async () => {
     const requestId = requestIdRef.current + 1;
+    const revision = revisionRef.current;
     requestIdRef.current = requestId;
     const hasData = dataRef.current !== undefined;
-    setError(null);
     if (hasData) setRefreshing(true);
     else setLoading(true);
     try {
       const nextData = await load();
-      if (!mountedRef.current || requestId !== requestIdRef.current) return;
+      if (!mountedRef.current || requestId !== requestIdRef.current || revision !== revisionRef.current) return;
       dataRef.current = nextData;
       setData(nextData);
+      setError(null);
     } catch (loadError) {
       if (!mountedRef.current || requestId !== requestIdRef.current) return;
       setError(toError(loadError));
@@ -56,6 +61,7 @@ export function useDashboardResource<T>(load: () => Promise<T>): DashboardResour
 
   const update = useCallback((updater: (current: T | undefined) => T) => {
     const nextData = updater(dataRef.current);
+    revisionRef.current++;
     dataRef.current = nextData;
     setData(nextData);
   }, []);

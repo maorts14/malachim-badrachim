@@ -1,0 +1,8 @@
+# Android emulator uses 10.0.2.2 to reach services published on the host.
+# Use together with docker-compose.local.yml for emulator PTT testing only.
+services:
+  backend:
+    environment:
+      LIVEKIT_URL: ws://10.0.2.2:7880
+  livekit:
+    command: --dev --bind 0.0.0.0 --node-ip 10.0.2.2 --config /etc/livekit/local.yaml

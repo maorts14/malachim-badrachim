@@ -1,10 +1,12 @@
 import 'dart:async';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rescue_app/constants/app_colors.dart';
+import 'package:rescue_app/domain/routing/deep_link_guard.dart';
 import 'package:rescue_app/domain/services/api/rest_api_service.dart';
 import 'package:rescue_app/domain/services/auth_service.dart';
 import 'package:rescue_app/domain/services/deeplink_service.dart';
@@ -27,7 +29,8 @@ class RescueAlertApp extends StatefulWidget {
   State<RescueAlertApp> createState() => _RescueAlertAppState();
 }
 
-class _RescueAlertAppState extends State<RescueAlertApp> {
+class _RescueAlertAppState extends State<RescueAlertApp>
+    with WidgetsBindingObserver {
   late final RestApiService _apiClient;
   late final AuthService _authService;
   late final NotificationService _notificationService;
@@ -38,16 +41,33 @@ class _RescueAlertAppState extends State<RescueAlertApp> {
   late final MessageRepository _messageRepository;
   late final LocationRepository _locationRepository;
   late final GroupRepository _groupRepository;
-  late final Future<void> _sessionRestoration;
+  late Future<void> _sessionRestoration;
   StreamSubscription<String?>? _deepLinkSubscription;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
+  Timer? _revocationTimer;
+  bool _notificationReady = false;
+  bool _openingPendingRoute = false;
+  String? _latestPendingRoute;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _authService = AuthService();
     _sessionRestoration = _authService.restoreSession();
     _deepLinkService = DeepLinkService();
     _apiClient = RestApiService();
+    _connectivitySubscription =
+        Connectivity().onConnectivityChanged.listen((results) {
+      if (results.any((result) => result != ConnectivityResult.none)) {
+        unawaited(_apiClient.flushPendingSessionRevocations());
+        if (_notificationReady) _notificationService.retryRegistration();
+      }
+    });
+    unawaited(_apiClient.flushPendingSessionRevocations());
+    _revocationTimer = Timer.periodic(const Duration(minutes: 1), (_) {
+      unawaited(_apiClient.flushPendingSessionRevocations());
+    });
     _permissionService = PermissionService();
     _locationService = LocationService();
     _deviceService = DeviceService();
@@ -59,12 +79,17 @@ class _RescueAlertAppState extends State<RescueAlertApp> {
       apiClient: _apiClient,
       deviceService: _deviceService,
     );
+    _notificationReady = true;
+    _authService.session.addListener(_onSessionChanged);
     _bootstrap();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _revocationTimer?.cancel();
     unawaited(_deepLinkSubscription?.cancel());
+    unawaited(_connectivitySubscription?.cancel());
     _authService.session.removeListener(_onSessionChanged);
     unawaited(_messageRepository.dispose());
     unawaited(_deepLinkService.dispose());
@@ -73,9 +98,21 @@ class _RescueAlertAppState extends State<RescueAlertApp> {
     super.dispose();
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      unawaited(_apiClient.flushPendingSessionRevocations());
+      if (_notificationReady) _notificationService.retryRegistration();
+    }
+  }
+
   Future<void> _bootstrap() async {
     try {
       await _sessionRestoration;
+    } catch (_) {
+      // The retry screen handles a temporary session restoration failure.
+    }
+    try {
       await _notificationService.initialize();
     } catch (e) {
       debugPrint('Optional startup service setup skipped: $e');
@@ -89,10 +126,8 @@ class _RescueAlertAppState extends State<RescueAlertApp> {
       }
     });
 
-    _authService.session.addListener(_onSessionChanged);
     if (_authService.isAuthenticated) {
-      await _notificationService.registerCurrentToken();
-      _messageRepository.startPolling();
+      _registerAuthenticatedSession();
       _openPendingRoute();
     }
     try {
@@ -104,21 +139,33 @@ class _RescueAlertAppState extends State<RescueAlertApp> {
 
   void _onSessionChanged() {
     if (!_authService.isAuthenticated) {
+      _notificationService.setAuthenticated(false);
       _messageRepository.stopPolling();
       return;
     }
-    unawaited(_registerAuthenticatedSession());
+    _registerAuthenticatedSession();
     _openPendingRoute();
   }
 
-  void _openPendingRoute() {
+  Future<void> _openPendingRoute() async {
     final route = _deepLinkService.consumePendingRoute();
     if (route == null) return;
-    appRouter.go(route);
+    _latestPendingRoute = route;
+    if (_openingPendingRoute) return;
+    _openingPendingRoute = true;
+    try {
+      final confirmLeave = DeepLinkGuard.confirmLeave;
+      if (confirmLeave != null && !await confirmLeave()) return;
+      if (!mounted) return;
+      appRouter.go(_latestPendingRoute!);
+    } finally {
+      _latestPendingRoute = null;
+      _openingPendingRoute = false;
+    }
   }
 
-  Future<void> _registerAuthenticatedSession() async {
-    await _notificationService.registerCurrentToken();
+  void _registerAuthenticatedSession() {
+    _notificationService.setAuthenticated(true);
     _messageRepository.startPolling();
   }
 
@@ -142,6 +189,25 @@ class _RescueAlertAppState extends State<RescueAlertApp> {
           home: Scaffold(
             backgroundColor: AppColors.screenBackground,
             body: Center(child: CircularProgressIndicator()),
+          ),
+        ),
+        errorChild: MaterialApp(
+          debugShowCheckedModeBanner: false,
+          home: Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Text('לא ניתן להתחבר כרגע. בדקו את החיבור ונסו שוב.'),
+                  TextButton(
+                    onPressed: () => setState(() {
+                      _sessionRestoration = _authService.restoreSession();
+                    }),
+                    child: const Text('נסה שוב'),
+                  ),
+                ],
+              ),
+            ),
           ),
         ),
         unauthenticatedChild: _buildAppShell(),
