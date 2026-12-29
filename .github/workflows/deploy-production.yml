@@ -1,0 +1,77 @@
+name: Deploy production
+
+on:
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: Integration-tested release tag
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  deploy-production:
+    runs-on: ubuntu-24.04
+    environment: production
+    concurrency:
+      group: rescue-alert-production
+      cancel-in-progress: false
+    steps:
+      - name: Verify release completed integration
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.release_tag }}
+        run: |
+          set -eu
+          printf '%s' "$RELEASE_TAG" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+$'
+          SHA=$(gh api "repos/${{ github.repository }}/commits/$RELEASE_TAG" --jq .sha)
+          RUN_IDS=$(gh api "repos/${{ github.repository }}/actions/workflows/deploy-integration.yml/runs?event=push&per_page=100" --jq ".workflow_runs[] | select(.head_sha == \"$SHA\" and .head_branch == \"$RELEASE_TAG\") | .id")
+          for run_id in $RUN_IDS; do
+            if gh api "repos/${{ github.repository }}/actions/runs/$run_id/jobs?per_page=100" --jq '.jobs[] | select(.name == "deploy-integration" and .conclusion == "success") | .id' | grep -q .; then
+              echo "RELEASE_SHA=$SHA" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "No successful integration deployment found for $RELEASE_TAG" >&2
+          exit 1
+      - name: Confirm production target is configured
+        env:
+          DEPLOY_HOST: ${{ vars.PRODUCTION_SSH_HOST }}
+          DEPLOY_USER: ${{ vars.PRODUCTION_SSH_USER }}
+          DEPLOY_PATH: ${{ vars.PRODUCTION_DEPLOY_PATH }}
+          HEALTH_URL: ${{ vars.PRODUCTION_HEALTH_URL }}
+        run: |
+          test -n "$DEPLOY_HOST"
+          test -n "$DEPLOY_USER"
+          test -n "$DEPLOY_PATH"
+          test -n "$HEALTH_URL"
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.RELEASE_SHA }}
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.PRODUCTION_SSH_PRIVATE_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.PRODUCTION_SSH_KNOWN_HOSTS }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      - name: Deploy the tested immutable images
+        env:
+          DEPLOY_HOST: ${{ vars.PRODUCTION_SSH_HOST }}
+          DEPLOY_USER: ${{ vars.PRODUCTION_SSH_USER }}
+          DEPLOY_PATH: ${{ vars.PRODUCTION_DEPLOY_PATH }}
+          HEALTH_URL: ${{ vars.PRODUCTION_HEALTH_URL }}
+          SHA: ${{ env.RELEASE_SHA }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          tar -czf - docker-compose.integration.yml livekit.integration.yaml deploy/integration | \
+            ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" \
+              "mkdir -p '$DEPLOY_PATH' && tar -xzf - -C '$DEPLOY_PATH'"
+          ssh -i ~/.ssh/id_ed25519 -o BatchMode=yes -o StrictHostKeyChecking=yes "$DEPLOY_USER@$DEPLOY_HOST" \
+            "cd '$DEPLOY_PATH' && sed -i 's#^RESCUE_BACKEND_IMAGE=.*#RESCUE_BACKEND_IMAGE=ghcr.io/$OWNER/malachim-badrachim-backend:sha-$SHA#; s#^RESCUE_ADMIN_IMAGE=.*#RESCUE_ADMIN_IMAGE=ghcr.io/$OWNER/malachim-badrachim-admin:sha-$SHA#' .env && sh ./deploy/integration/deploy.sh"
+          curl --fail --retry 12 --retry-all-errors --retry-delay 5 --show-error "$HEALTH_URL"
