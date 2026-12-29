@@ -252,6 +252,7 @@ export const rescueApi = {
     request<ApiGroup>('/group/', { method: 'POST', body: JSON.stringify(payload) }),
   updateGroup: (id: number, payload: Partial<Pick<ApiGroup, 'name' | 'members'>> & { expected?: Pick<ApiGroup, 'name' | 'members'> }) =>
     request<ApiGroup>(`/group/${id}/`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteGroup: (id: number) => request<void>(`/group/${id}/`, { method: 'DELETE' }),
   getPttRoomCredentials: (groupId: number) =>
     request<PttRoomCredentials>(`/group/${groupId}/ptt-token/`, { method: 'POST' }),
 };

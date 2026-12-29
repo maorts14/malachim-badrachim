@@ -448,7 +448,7 @@ class GroupViewSet(viewsets.ModelViewSet):
 
     def get_permissions(self):
         if self.action in {'create', 'update', 'partial_update', 'destroy', 'add_user', 'remove_user'}:
-            return [IsManager()]
+            return [IsDispatcher()]
         return [IsAuthenticated()]
 
     def get_queryset(self):

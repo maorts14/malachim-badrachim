@@ -58,8 +58,8 @@ The Postman collection is the runnable API reference for this endpoint.
 
 ### Admin panel
 
-The PTT route loads durable group and membership data. Managers can create and
-edit groups. A dispatcher joins a selected group, then the hold-to-talk button
+The PTT route loads durable group and membership data. Managers and emergency dispatchers can create and delete groups and manage
+their members. A dispatcher joins a selected group, then the hold-to-talk button
 enables the microphone only while held and disables it on release. The screen
 shows connection and active-speaker state. It does not show a message history,
 an upload control, or stored-audio playback.

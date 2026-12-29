@@ -16,6 +16,7 @@ const testState = vi.hoisted(() => ({
     getPttRoomCredentials: vi.fn(),
     createGroup: vi.fn(),
     updateGroup: vi.fn(),
+    deleteGroup: vi.fn(),
   },
 }));
 
@@ -165,6 +166,21 @@ describe('Ptt', () => {
     fireEvent.blur(window);
     await waitFor(() => expect(room.localParticipant.setMicrophoneEnabled).toHaveBeenLastCalledWith(false));
     expect(button.getAttribute('aria-pressed')).toBe('false');
+  });
+
+  it('allows a dispatcher to delete a group only after confirmation', async () => {
+    testState.api.listGroups.mockResolvedValueOnce([{ id: 7, name: 'North team', members: [] }]).mockResolvedValue([]);
+    testState.api.listUsers.mockResolvedValue([]);
+    testState.api.deleteGroup.mockResolvedValue(undefined);
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    render(<Ptt />);
+    const button = await screen.findByRole('button', { name: 'מחק קבוצה' });
+    fireEvent.click(button);
+    expect(testState.api.deleteGroup).not.toHaveBeenCalled();
+    fireEvent.click(button);
+    await waitFor(() => expect(testState.api.deleteGroup).toHaveBeenCalledWith(7));
+    await waitFor(() => expect(screen.queryByRole('button', { name: /North team/ })).toBeNull());
+    confirm.mockRestore();
   });
 
   it('prevents editing or selecting another group while creation is pending', async () => {
