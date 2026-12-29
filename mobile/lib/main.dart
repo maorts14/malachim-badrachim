@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform, kIsWeb, TargetPlatform;
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:rescue_app/constants/app_env.dart';
@@ -55,11 +56,13 @@ Future<void> _prepareApp() async {
   // before Dart starts. Reusing it avoids a startup-only duplicate-app crash.
   if (Firebase.apps.isEmpty) {
     try {
-      await Firebase.initializeApp(
-        options: env == 'local' || env == 'development'
-            ? LocalFirebaseOptions.currentPlatform
-            : DefaultFirebaseOptions.currentPlatform,
-      ).timeout(const Duration(seconds: 8));
+      final options = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+          ? null
+          : env == 'local' || env == 'development'
+              ? LocalFirebaseOptions.currentPlatform
+              : DefaultFirebaseOptions.currentPlatform;
+      await Firebase.initializeApp(options: options)
+          .timeout(const Duration(seconds: 8));
     } on FirebaseException catch (error) {
       // Native Android initialization can win the race after the apps check.
       // In that one case the already registered default app is the correct one.

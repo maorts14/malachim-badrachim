@@ -48,6 +48,7 @@ dev_dependencies:
   flutter_launcher_icons: ^0.14.4
 
 flutter:
+  default-flavor: development
   uses-material-design: true
   generate: true
 

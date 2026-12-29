@@ -7,6 +7,9 @@ param(
     [ValidateSet('debug', 'release')]
     [string]$Mode = 'release',
 
+    [ValidateSet('apk', 'appbundle')]
+    [string]$Format = 'apk',
+
     [string]$ApiBaseUrl
 )
 
@@ -38,30 +41,45 @@ if ($config.MAPBOX_ACCESS_TOKEN -match 'replace-with') {
 if ($Environment -ne 'development' -and -not $resolvedApiBaseUrl.StartsWith('https://')) {
     throw "$Environment builds require an HTTPS API_BASE_URL."
 }
+if ($Format -eq 'appbundle' -and $Mode -ne 'release') {
+    throw 'App bundles must use release mode.'
+}
+$signingFile = if ($Environment -eq 'integration') { 'key.properties' } else { "$Environment-key.properties" }
+if ($Mode -eq 'release' -and -not (Test-Path -LiteralPath (Join-Path $projectRoot "android/$signingFile"))) {
+    throw "Release signing is not configured. Add android/$signingFile and a secure upload keystore."
+}
 
+$previousSigningEnvironment = $env:ANGELS_SIGNING_ENV
+$env:ANGELS_SIGNING_ENV = $Environment
 Push-Location $projectRoot
 try {
     $arguments = @(
-        'build', 'apk', "--$Mode",
+        'build', $Format, "--$Mode", '--flavor', $Environment,
         "--dart-define=ENV=$Environment",
         "--dart-define=API_BASE_URL=$resolvedApiBaseUrl",
         "--dart-define=MAPBOX_ACCESS_TOKEN=$($config.MAPBOX_ACCESS_TOKEN)"
     )
     & flutter @arguments
     if ($LASTEXITCODE -ne 0) {
-        throw "flutter build apk failed with exit code $LASTEXITCODE."
+        throw "flutter build $Format failed with exit code $LASTEXITCODE."
     }
 
-    $apk = Join-Path $projectRoot "build/app/outputs/flutter-apk/app-$Mode.apk"
-    if (-not (Test-Path -LiteralPath $apk)) {
-        throw "Flutter reported success but did not create $apk."
+    $artifact = if ($Format -eq 'appbundle') {
+        Join-Path $projectRoot "build/app/outputs/bundle/${Environment}Release/app-$Environment-release.aab"
+    } else {
+        Join-Path $projectRoot "build/app/outputs/flutter-apk/app-$Environment-$Mode.apk"
+    }
+    if (-not (Test-Path -LiteralPath $artifact)) {
+        throw "Flutter reported success but did not create $artifact."
     }
     $releaseDirectory = Join-Path $projectRoot 'build/releases'
     New-Item -ItemType Directory -Force -Path $releaseDirectory | Out-Null
-    $destination = Join-Path $releaseDirectory "rescue-alert-$Environment-$Mode.apk"
-    Copy-Item -LiteralPath $apk -Destination $destination -Force
+    $extension = if ($Format -eq 'appbundle') { 'aab' } else { 'apk' }
+    $destination = Join-Path $releaseDirectory "rescue-alert-$Environment-$Mode.$extension"
+    Copy-Item -LiteralPath $artifact -Destination $destination -Force
     Write-Output "Built $destination"
 }
 finally {
     Pop-Location
+    $env:ANGELS_SIGNING_ENV = $previousSigningEnvironment
 }

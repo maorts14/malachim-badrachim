@@ -17,6 +17,6 @@
   </g>
   <text x="80" y="102" font-family="'Segoe UI', -apple-system, sans-serif" font-size="46" font-weight="bold" fill="#fef2f2">Rescue Alert System</text>
   <text x="82" y="142" font-family="'Segoe UI', -apple-system, sans-serif" font-size="20" fill="#fca5a5">Real-time, location-based volunteer dispatch — מלאכים בדרכים</text>
-  <text x="82" y="196" font-family="'Segoe UI', -apple-system, sans-serif" font-size="15" fill="#c98a8a">MIT open source · Django · mobile app · admin panel · Jenkins CI</text>
+  <text x="82" y="196" font-family="'Segoe UI', -apple-system, sans-serif" font-size="15" fill="#c98a8a">MIT open source · Django · mobile app · admin panel</text>
   <rect x="80" y="156" width="46" height="3" fill="#f87171"/>
 </svg>
